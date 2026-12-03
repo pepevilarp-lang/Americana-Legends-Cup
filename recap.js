@@ -563,7 +563,7 @@ function slides(id){
     <div class="rc-actions" data-nostep><button class="btn ball" data-rc-share>Compartir mi ida</button></div>
     <div class="rc-listen" data-nostep>${listenLinks(S2)}</div>`,S2.id);
   add("thanks",0,`<div class="rc-kick">Gracias</div>
-    <h2 class="rc-big">Gracias por hacer historia.</h2>
+    <h2 class="rc-big">¡Gracias, chavales!</h2>
     <p class="rc-lead">Esta es la primera temporada de la Americana Legends Cup y existe porque ${PLAYERS.length} amigos decidieron tomársela en serio. Gracias por cada partido, cada voto, cada aplazamiento y cada birra post partido.</p>
     <p class="rc-lead">La vuelta arranca el <b>1 de febrero</b>. Propósito de año nuevo: cada partido, en su jornada. Sin prórrogas.</p>
     <button class="btn ghost" data-rc-close data-nostep>Volver a la app</button>`);

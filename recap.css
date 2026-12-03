@@ -367,149 +367,92 @@ body.rc-on{overflow:hidden}
 #recap .rc-intro-skip{position:absolute;right:14px;top:calc(18px + env(safe-area-inset-top));padding:8px 14px;border-radius:999px;border:1px solid rgba(243,232,210,.4);
   background:rgba(20,18,16,.45);color:#F3E8D2;font:700 12px "Space Mono",ui-monospace,monospace;letter-spacing:.06em;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 
-/* ====================================================================
-   v5 · Mixtape vintage: papel, grano de película, serif cursiva,
-   rótulos a máquina, polaroids y cinta adhesiva. Cada historia
-   tiene su par de colores (--bg, --fg, --ac).
-   ==================================================================== */
-#recap{--serif:"Instrument Serif",Georgia,"Times New Roman",serif;--mono:"Space Mono",ui-monospace,Menlo,monospace;--cream:#F3E8D2;--ink:#141210;--ox:#7A1F23;
-  --bg:#7A1F23;--fg:var(--cream);--ac:#E8B931;background:var(--ink)}
-#recap .rc-s{--lime:var(--ac);background:var(--bg)!important;color:var(--fg)}
-#recap .rc-k-intro,#recap .rc-k-liga{--bg:#7A1F23;--fg:#F3E8D2;--ac:#E8B931}
-#recap .rc-k-cifras,#recap .rc-k-nums,#recap .rc-k-none{--bg:#F1E6CF;--fg:#141210;--ac:#B4372B}
-#recap .rc-k-plazos{--bg:#1E4E57;--fg:#F3E8D2;--ac:#F2A6B8}
-#recap .rc-k-honores{--bg:#E8B931;--fg:#141210;--ac:#7A1F23}
-#recap .rc-k-fuera{--bg:#141210;--fg:#F3E8D2;--ac:#E2552B}
-#recap .rc-k-pos{--bg:#D9512C;--fg:#F3E8D2;--ac:#141210}
-#recap .rc-k-streak{--bg:#4E5B2A;--fg:#F3E8D2;--ac:#E8B931}
-#recap .rc-k-rivals{--bg:#F2A6B8;--fg:#141210;--ac:#7A1F23}
-#recap .rc-k-match{--bg:#1E4E57;--fg:#F3E8D2;--ac:#E8B931}
-#recap .rc-k-crowd{--bg:#F1E6CF;--fg:#141210;--ac:#1E4E57}
-#recap .rc-k-tease{--bg:#141210;--fg:#F3E8D2;--ac:#E8B931}
-#recap .rc-k-song{--bg:#141210;--fg:#F3E8D2;--ac:#E8B931}
-#recap .rc-k-song{background:radial-gradient(110% 70% at 50% 25%,color-mix(in srgb,var(--c) 55%,#141210),#141210 72%)!important}
-#recap .rc-k-card{--bg:#F1E6CF;--fg:#141210;--ac:#7A1F23}
-#recap .rc-k-thanks{--bg:#7A1F23;--fg:#F3E8D2;--ac:#E8B931}
-
-/* papel y luz: fibras + viñeta + fuga de luz cálida que respira */
-#recap .rc-s::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;mix-blend-mode:multiply;opacity:.55;
-  background:radial-gradient(120% 90% at 50% 45%,transparent 55%,rgba(20,10,5,.45)),
-  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='p'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012 .9' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .45 0 0 0 0 .35 0 0 0 .35 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23p)'/%3E%3C/svg%3E")}
-#recap::after{opacity:.24}
-#recap .rc-blob.b,#recap .rc-shape{display:none}
-#recap .rc-blob.a{width:110vmax;height:110vmax;left:auto;right:-60vmax;top:-60vmax;filter:blur(30px);opacity:.55;mix-blend-mode:screen;
-  background:radial-gradient(circle,rgba(255,150,70,.7),rgba(255,90,60,.25) 40%,transparent 65%)}
-#recap .rc-s.on .rc-blob.a{animation:rcLeak 7s ease-in-out infinite alternate}
-@keyframes rcLeak{0%{transform:translate(0,0) scale(1);opacity:.35}100%{transform:translate(-12vmax,10vmax) scale(1.15);opacity:.7}}
-#recap .rc-k-cifras .rc-blob.a,#recap .rc-k-nums .rc-blob.a,#recap .rc-k-crowd .rc-blob.a,#recap .rc-k-card .rc-blob.a,#recap .rc-k-honores .rc-blob.a,#recap .rc-k-rivals .rc-blob.a{mix-blend-mode:multiply;opacity:.25}
-
-/* cabecera de casete: lado y pista */
-#recap .rc-side{position:absolute;left:22px;right:22px;top:calc(30px + env(safe-area-inset-top));z-index:3;display:flex;gap:14px;pointer-events:none;
-  font:700 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.7}
-#recap .rc-side span:first-child{padding:2px 7px;border:1.5px solid currentColor;border-radius:3px}
-#recap .rc-side span:last-child{padding-top:3px}
-
-/* tipografía */
-#recap .rc-kick{font:700 min(3.2vw,1.8vh,13px) var(--mono);letter-spacing:.16em;color:var(--ac);opacity:1}
-#recap .rc-big,#recap .rc-h,#recap h2.rc-song{font-family:var(--serif)!important;font-style:italic;font-weight:400;text-transform:none;letter-spacing:-.025em;line-height:.88}
-#recap .rc-big{font-size:min(19vw,11.5vh,136px)}
-#recap .rc-k-liga .rc-big,#recap .rc-k-thanks .rc-big{font-size:min(16.5vw,9.8vh,118px)}
-#recap .rc-h{font-size:min(16vw,9.4vh,108px)}
-#recap h2.rc-song{font-size:min(16vw,9vh,104px)}
-#recap .rc-lead{font:500 min(4.7vw,2.5vh,19px)/1.42 Barlow,"Segoe UI",Arial,sans-serif;opacity:.95}
-#recap .rc-lead b{background:var(--ac);color:var(--bg);border-radius:2px;padding:0 .25em}
-#recap .rc-k-card .rc-lead b{background:var(--ac);color:var(--cream)}
-#recap .rc-num,#recap .rc-row b,#recap .rc-grid b,#recap .rc-score,#recap .rc-riv span,#recap .rc-card-grid b{font-family:var(--serif)!important;font-style:normal;font-weight:400;letter-spacing:-.03em}
-#recap .rc-num{line-height:.78}
-#recap .rc-num small,#recap .rc-row small,#recap .rc-grid small,#recap .rc-card-grid small,#recap .rc-riv small,#recap .rc-awards small{font-family:var(--mono)!important;font-weight:700;letter-spacing:.08em}
-#recap .rc-w{color:var(--ac)}
-#recap .rc-grid>div,#recap .rc-row>div{position:relative;padding-top:10px;border-top:1.5px solid color-mix(in srgb,var(--fg) 35%,transparent)}
-#recap .w{will-change:transform}
-#recap .rc-s.on .w{animation:rcWord5 .9s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(.3s + var(--i)*70ms)}
-@keyframes rcWord5{from{opacity:0;transform:translateY(55%) skewX(-8deg);filter:blur(10px)}to{opacity:1;transform:none;filter:none}}
-
-/* rótulo gigante: serif hueca */
-#recap .rc-tick{font:italic 400 min(34vw,19vh,220px)/1 var(--serif);-webkit-text-stroke:1.5px color-mix(in srgb,var(--fg) 22%,transparent);letter-spacing:-.03em}
-
-/* broma: etiqueta escrita a máquina pegada con celo */
-#recap .rc-quip{position:relative;background:var(--cream);color:var(--ink);font:400 min(3.9vw,2.1vh,15.5px)/1.45 var(--mono);padding:14px 16px 13px;border-radius:2px;
-  transform:rotate(-1.6deg);box-shadow:0 8px 22px rgba(0,0,0,.22);border:0;max-width:420px}
-#recap .rc-quip::before,#recap .rc-quip::after{content:"";position:absolute;top:-10px;width:62px;height:20px;background:rgba(232,215,170,.75);box-shadow:0 1px 2px rgba(0,0,0,.08)}
-#recap .rc-quip::before{left:14px;transform:rotate(-6deg)}
-#recap .rc-quip::after{right:14px;transform:rotate(5deg)}
-
-/* fotos: polaroid para la grande, círculo con borde crema para las pequeñas */
-#recap .rc-face{box-shadow:0 0 0 3px var(--cream);background:var(--c)}
-#recap .rc-face.xl{border-radius:3px;background:var(--cream);padding:10px 10px 38px;width:min(52vw,28vh,240px);height:auto;aspect-ratio:auto;box-shadow:0 18px 40px rgba(0,0,0,.35);transform:rotate(-3deg)}
-#recap .rc-face.xl img{display:block;width:100%;aspect-ratio:1;background:var(--c);object-fit:cover;object-position:top;filter:contrast(1.08) saturate(.85) sepia(.12)}
-#recap .rc-s.on .rc-face.xl{animation:rcDrop .9s .2s cubic-bezier(.2,1.4,.4,1) both,rcSway 5s 1.2s ease-in-out infinite alternate}
-@keyframes rcDrop{from{opacity:0;transform:translateY(-40vh) rotate(14deg)}to{opacity:1;transform:rotate(-3deg)}}
-@keyframes rcSway{from{transform:rotate(-3deg)}to{transform:rotate(2deg) translateY(-6px)}}
-#recap .rc-hero{position:relative}
-#recap .rc-hero::after{content:"";position:absolute;top:-8px;left:50%;width:80px;height:22px;margin-left:-40px;background:rgba(232,215,170,.8);transform:rotate(-4deg);z-index:2}
-
-/* rivales, premios y tarjeta como recortes de papel */
-#recap .rc-riv{background:color-mix(in srgb,var(--fg) 8%,transparent);border:1.5px solid color-mix(in srgb,var(--fg) 40%,transparent);border-radius:4px}
-#recap .rc-riv.bad{background:color-mix(in srgb,var(--ac) 16%,transparent)}
-#recap .rc-riv b{font:italic 400 min(8.6vw,4.6vh,38px)/1 var(--serif);text-transform:none}
-#recap .rc-riv span{color:var(--ac)}
-#recap .rc-vs em{font:italic 400 52px var(--serif);color:var(--ac)}
-#recap .rc-awards li{background:color-mix(in srgb,var(--fg) 7%,transparent);border-radius:3px;border-left:3px dashed color-mix(in srgb,var(--fg) 45%,transparent)}
-#recap .rc-awards b{font:italic 400 min(6.4vw,3.4vh,26px)/1 var(--serif);text-transform:none}
-#recap .rc-form i{border-radius:2px;font-family:var(--mono)}
-#recap .rc-form i.w{background:var(--ac);color:var(--bg)}
-#recap div.rc-card{background:var(--ink);color:var(--cream);border-radius:6px;box-shadow:0 26px 60px rgba(0,0,0,.35)}
-#recap div.rc-card::before{opacity:.5;border-radius:0;width:100%;height:12px;right:0;top:0;background:repeating-linear-gradient(90deg,var(--c) 0 30px,#E8B931 30px 60px,#B4372B 60px 90px)}
-#recap .rc-card-top b{font:italic 400 34px/1 var(--serif);text-transform:none}
-#recap .rc-card-grid>div{background:rgba(243,232,210,.07);border-radius:3px}
-#recap .rc-card-song{background:var(--cream);color:var(--ink);border-radius:3px;font-family:var(--mono);font-size:13px}
-#recap .rc-card-foot{font-family:var(--mono)}
-#recap .rc-k-card .rc-actions .btn.ball{background:var(--ink);border-color:var(--ink);color:var(--cream);border-radius:999px}
-
-/* canción: el vinilo con su funda */
-#recap .rc-vinyl{box-shadow:0 30px 80px rgba(0,0,0,.6),0 0 0 10px rgba(243,232,210,.06)}
-#recap .rc-artist{font:700 13px var(--mono);letter-spacing:.12em;text-transform:uppercase;opacity:.8}
-#recap .rc-eq i,#recap .rc-np-eq i{background:var(--ac)}
-#recap .rc-np{background:rgba(20,18,16,.62);border:1px solid rgba(243,232,210,.15);border-radius:10px}
-#recap .rc-np-t{font-family:var(--mono)!important;letter-spacing:.08em}
-#recap .rc-np em{font-family:var(--serif);font-style:italic;font-weight:400;font-size:min(4.6vw,2.4vh,18px)}
-
-/* barras de progreso finas, como cinta */
-#recap .rc-bars{top:calc(12px + env(safe-area-inset-top))}
-#recap .rc-bars i{height:2px;background:rgba(243,232,210,.3)}
-#recap .rc-bars b{background:var(--cream)}
-#recap .rc-x,#recap .rc-mute{background:rgba(20,18,16,.35);top:calc(24px + env(safe-area-inset-top))}
-#recap .rc-side{top:calc(34px + env(safe-area-inset-top));right:120px}
-
-/* transiciones: entrada con «quemado» de película */
-#recap .rc-s.on{animation-duration:.9s}
-#recap .rc-s.on::after{content:"";position:absolute;inset:0;z-index:9;pointer-events:none;background:radial-gradient(circle at var(--tx,80%) var(--ty,50%),rgba(255,200,120,.9),rgba(255,120,60,.4) 30%,transparent 60%);
-  mix-blend-mode:screen;animation:rcBurn .9s ease-out forwards}
-@keyframes rcBurn{from{opacity:1}to{opacity:0}}
-
-/* tarjeta de embarque (pantalla de inicio) */
-#recap .rc-start{background:radial-gradient(90% 60% at 80% 0%,rgba(255,140,60,.35),transparent 60%),radial-gradient(100% 70% at 0% 100%,color-mix(in srgb,var(--c) 45%,transparent),transparent 70%),#141210}
-#recap .rc-pass{position:relative;background:var(--cream);color:var(--ink);border-radius:14px;padding:22px 22px 18px;box-shadow:0 30px 80px rgba(0,0,0,.5);transform:rotate(-2deg);
-  animation:rcPassIn 1s cubic-bezier(.16,1,.3,1) both;max-width:380px;margin:0 auto}
-@keyframes rcPassIn{from{opacity:0;transform:translateY(30px) rotate(6deg) scale(.94)}to{opacity:1;transform:rotate(-2deg)}}
-#recap .rc-pass-top{display:flex;justify-content:space-between;font:700 11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:#7A1F23;border-bottom:1.5px solid #7A1F23;padding-bottom:10px}
-#recap .rc-start .rc-pass .rc-big{font-size:min(14vw,7.5vh,64px);margin:18px 0 16px;color:var(--ink)}
-#recap .rc-pass-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
-#recap .rc-pass-grid small{display:block;font:700 10px var(--mono);letter-spacing:.14em;text-transform:uppercase;opacity:.55}
-#recap .rc-pass-grid b{font:italic 400 26px/1.1 var(--serif)}
-#recap .rc-pass-cut{position:relative;margin:18px -22px 14px;border-top:2px dashed rgba(20,18,16,.25)}
-#recap .rc-pass-cut::before,#recap .rc-pass-cut::after{content:"";position:absolute;top:-12px;width:22px;height:22px;border-radius:50%;background:#141210}
-#recap .rc-pass-cut::before{left:-11px}#recap .rc-pass-cut::after{right:-11px}
-#recap .rc-pass-note{font:400 13px/1.4 var(--mono);margin:0 0 14px;opacity:.75}
-#recap .rc-board{width:100%;height:56px;border:0;border-radius:999px;background:#7A1F23;color:var(--cream);font:700 17px var(--mono);letter-spacing:.08em;text-transform:uppercase;cursor:pointer;
-  box-shadow:0 0 0 0 rgba(122,31,35,.5);animation:rcCall5 1.8s ease-out infinite}
-@keyframes rcCall5{70%{box-shadow:0 0 0 18px rgba(122,31,35,0)}100%{box-shadow:0 0 0 0 rgba(122,31,35,0)}}
-#recap .rc-pass-bar{height:34px;margin-top:16px;opacity:.85;background:repeating-linear-gradient(90deg,var(--ink) 0 2px,transparent 2px 4px,var(--ink) 4px 5px,transparent 5px 8px,var(--ink) 8px 11px,transparent 11px 13px)}
-
-/* banner de «Hoy» con el mismo aire */
-.rc-banner{background:linear-gradient(110deg,#141210 0%,#7A1F23 120%);border-radius:14px}
-.rc-banner b{font:italic 400 32px/1 "Instrument Serif",Georgia,serif;text-transform:none}
-.rc-banner small{font-family:"Space Mono",monospace;color:#E8B931}
-@media (max-height:740px){ #recap .rc-side{display:none} #recap .rc-face.xl{width:min(40vw,22vh,170px);padding:7px 7px 26px} }
 #recap .rc-k-thanks .rc-np{display:none}
 #recap .rc-start .w{opacity:1!important;animation:none!important;transform:none!important;filter:none!important}
+
+/* ====================================================================
+   v6 · Marca moderna (Revolut / Spotify): Inter Tight muy apretada,
+   colores vivos en degradado, tarjetas limpias.
+   ==================================================================== */
+#recap{--sans:"Inter Tight",Inter,"Helvetica Neue",Arial,sans-serif;--ac:#E3FF3B;--ink:#0B0B14}
+#recap .rc-s{--lime:var(--ac)}
+#recap .rc-k-intro,#recap .rc-k-liga{background:linear-gradient(155deg,#FF4632 0%,#F573A0 100%)}
+#recap .rc-k-cifras,#recap .rc-k-nums,#recap .rc-k-none{background:linear-gradient(160deg,#1ED760 0%,#0A7D4B 100%)}
+#recap .rc-k-plazos{background:linear-gradient(160deg,#2D46B9 0%,#06173F 100%)}
+#recap .rc-k-honores{background:linear-gradient(160deg,#7B3FE4 0%,#2D46B9 100%)}
+#recap .rc-k-fuera{background:radial-gradient(90% 60% at 80% 10%,rgba(30,215,96,.45),transparent 60%),linear-gradient(170deg,#1A1A22 0%,#0B0B14 100%)}
+#recap .rc-k-pos{background:linear-gradient(160deg,#06173F 0%,#4B1FA8 100%)}
+#recap .rc-k-streak{background:linear-gradient(160deg,#FF4632 0%,#FF9A3D 100%)}
+#recap .rc-k-rivals{background:linear-gradient(160deg,#2D46B9 0%,#509BF5 100%)}
+#recap .rc-k-match{background:linear-gradient(160deg,#F573A0 0%,#FF4632 100%)}
+#recap .rc-k-crowd{background:linear-gradient(160deg,#509BF5 0%,#1ED760 120%)}
+#recap .rc-k-tease{background:radial-gradient(80% 50% at 50% 40%,rgba(227,255,59,.18),transparent 70%),#0B0B14}
+#recap .rc-k-card{background:linear-gradient(160deg,#E3FF3B 0%,#A8F05A 100%);color:#06173F;--ac:#06173F}
+#recap .rc-k-thanks{background:linear-gradient(160deg,#06173F 0%,#2D46B9 55%,#F573A0 130%)}
+#recap .rc-blob.a{background:radial-gradient(circle,rgba(255,255,255,.22),transparent 62%);filter:blur(10px)}
+#recap .rc-blob.b{background:radial-gradient(circle,rgba(0,0,0,.22),transparent 62%)}
+#recap::after{opacity:.1}
+
+/* tipografía: grotesca apretada, sin cursiva */
+#recap,#recap .rc-lead,#recap .rc-quip,#recap .rc-np em{font-family:var(--sans)}
+#recap .rc-big,#recap .rc-h,#recap h2.rc-song{font-family:var(--sans)!important;font-style:normal;font-weight:900;text-transform:none;letter-spacing:-.04em;line-height:.92}
+#recap .rc-big{font-size:min(16vw,9.6vh,118px)}
+#recap .rc-k-liga .rc-big,#recap .rc-k-thanks .rc-big{font-size:min(14.5vw,8.8vh,104px)}
+#recap .rc-h{font-size:min(14vw,8.4vh,98px)}
+#recap h2.rc-song{font-size:min(14vw,8vh,92px)}
+#recap .rc-k-thanks .rc-big{text-transform:uppercase;letter-spacing:-.03em}
+#recap .rc-num,#recap .rc-row b,#recap .rc-grid b,#recap .rc-score,#recap .rc-riv span,#recap .rc-riv b,#recap .rc-card-grid b,#recap .rc-vs em,#recap .rc-awards b,#recap .rc-card-top b{
+  font-family:var(--sans)!important;font-style:normal!important;font-weight:900;letter-spacing:-.045em;text-transform:none}
+#recap .rc-kick,#recap .rc-num small,#recap .rc-row small,#recap .rc-grid small,#recap .rc-card-grid small,#recap .rc-riv small,#recap .rc-awards small,#recap .rc-artist,#recap .rc-card-foot,#recap .rc-np-t,#recap .rc-listen small{
+  font-family:var(--sans)!important;font-weight:700;letter-spacing:.06em}
+#recap .rc-kick{font-size:min(3.4vw,1.9vh,14px);opacity:.9}
+#recap .rc-lead{font-weight:600;font-size:min(4.8vw,2.5vh,19px);line-height:1.38;letter-spacing:-.01em}
+#recap .rc-lead b{background:var(--ac);color:#06173F;border-radius:6px;padding:0 .22em}
+#recap .rc-k-card .rc-lead b{background:#06173F;color:#E3FF3B}
+#recap .rc-s.on .w{animation:rcWord6 .8s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(.28s + var(--i)*60ms)}
+@keyframes rcWord6{from{opacity:0;transform:translateY(60%) scale(.96);filter:blur(12px)}to{opacity:1;transform:none;filter:none}}
+#recap .rc-tick{font:900 min(30vw,17vh,190px)/1 var(--sans);letter-spacing:-.05em;font-style:normal}
+
+/* broma: tarjeta limpia, tipo notificación */
+#recap .rc-quip{font:700 min(4.2vw,2.2vh,17px)/1.35 var(--sans);letter-spacing:-.01em;background:rgba(6,23,63,.82);color:#fff;border-radius:18px;padding:14px 16px;
+  transform:rotate(-1.5deg);box-shadow:0 14px 34px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+#recap .rc-k-card .rc-quip{background:#06173F}
+
+/* foto grande: círculo con aro, como antes */
+#recap .rc-face{background:var(--c)}
+#recap .rc-hero{position:relative}
+
+/* tarjetas */
+#recap .rc-riv{border-radius:22px;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
+#recap .rc-awards li{border-radius:18px}
+#recap div.rc-card{border-radius:28px}
+#recap .rc-card-song{border-radius:14px;font-family:var(--sans)}
+
+/* tarjeta de embarque, en limpio */
+#recap .rc-start{background:radial-gradient(90% 60% at 85% 0%,var(--c),transparent 65%),radial-gradient(90% 60% at 0% 100%,#1ED760,transparent 65%),#06173F}
+#recap .rc-pass{position:relative;background:#fff;color:#06173F;border-radius:28px;padding:24px 22px 20px;box-shadow:0 30px 80px rgba(0,0,0,.45);max-width:380px;margin:0 auto;
+  animation:rcPassIn 1s cubic-bezier(.16,1,.3,1) both}
+@keyframes rcPassIn{from{opacity:0;transform:translateY(40px) scale(.94)}to{opacity:1;transform:none}}
+#recap .rc-pass-top{display:flex;justify-content:space-between;font:800 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:#7B8BB2}
+#recap .rc-start .rc-pass .rc-big{font-size:min(12.5vw,6.8vh,56px);margin:14px 0 18px;color:#06173F}
+#recap .rc-pass-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+#recap .rc-pass-grid small{display:block;font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:#7B8BB2}
+#recap .rc-pass-grid b{font:900 26px/1.1 var(--sans);letter-spacing:-.04em}
+#recap .rc-pass-cut{position:relative;margin:20px -22px 16px;border-top:2px dashed #D5DCEC}
+#recap .rc-pass-cut::before,#recap .rc-pass-cut::after{content:"";position:absolute;top:-13px;width:24px;height:24px;border-radius:50%;background:#06173F}
+#recap .rc-pass-cut::before{left:-12px}#recap .rc-pass-cut::after{right:-12px}
+#recap .rc-pass-note{font:600 14px/1.4 var(--sans);margin:0 0 14px;color:#4A5A80}
+#recap .rc-board{width:100%;height:58px;border:0;border-radius:999px;background:#06173F;color:#E3FF3B;font:900 18px var(--sans);letter-spacing:-.01em;cursor:pointer;
+  box-shadow:0 0 0 0 rgba(227,255,59,.6);animation:rcCall6 1.8s ease-out infinite}
+@keyframes rcCall6{70%{box-shadow:0 0 0 18px rgba(227,255,59,0)}100%{box-shadow:0 0 0 0 rgba(227,255,59,0)}}
+#recap .rc-pass-bar{height:30px;margin-top:16px;opacity:.9;background:repeating-linear-gradient(90deg,#06173F 0 2px,transparent 2px 4px,#06173F 4px 5px,transparent 5px 8px,#06173F 8px 11px,transparent 11px 13px)}
+
+/* cabecera lado/pista */
+#recap .rc-side{position:absolute;left:22px;right:120px;top:calc(34px + env(safe-area-inset-top));z-index:3;display:flex;gap:10px;pointer-events:none;
+  font:800 11px var(--sans);letter-spacing:.1em;text-transform:uppercase;opacity:.75}
+#recap .rc-side span:first-child{padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.22)}
+#recap .rc-side span:last-child{padding-top:3px}
+#recap .rc-k-card .rc-side span:first-child{background:rgba(6,23,63,.12)}
+@media (max-height:740px){ #recap .rc-side{display:none} }
+#recap .rc-intro-skip{font-family:var(--sans);font-weight:800;letter-spacing:0}
+.rc-banner b{font-family:"Inter Tight",Inter,Arial,sans-serif;font-style:normal;font-weight:900;letter-spacing:-.04em;text-transform:none}
