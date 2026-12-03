@@ -624,7 +624,7 @@ async function openRecap(id){
   document.body.appendChild(el); document.body.classList.add("rc-on");
   fitText(el); try{ document.fonts&&document.fonts.ready.then(()=>RC&&RC.el===el&&fitText(el)); }catch(e){}
   RC={el,id,data,i:-1,t0:0,left:0,timer:null,paused:false};
-  try{ if(window.RecapIntroVideo&&!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)){ RC.vid=RecapIntroVideo("img/intro/intro.mp4?v=3"); RC.vid.attach(el); } }catch(e){ RC.vid=null; }
+  try{ if(window.RecapIntroVideo&&!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)){ RC.vid=RecapIntroVideo("img/intro/intro.mp4?v=4"); RC.vid.attach(el); } }catch(e){ RC.vid=null; }
   previews().then(pv=>{ const s=pv[data.song.id]; if(!RC||RC.id!==id) return; const art=el.querySelector(".rc-art"); if(art&&s&&s.art) art.src=s.art;
     fillArt(el); prefetch(data.list.map(z=>z.track)); if(RC.i>=0&&!curTrack) go(RC.i); });
   el.addEventListener("click",onClick); el.addEventListener("pointerdown",onDown); el.addEventListener("pointerup",onUp); el.addEventListener("pointercancel",onUp);
