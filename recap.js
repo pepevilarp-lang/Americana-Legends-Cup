@@ -15,25 +15,25 @@ const IDA = 9;
 /* ---------- Canciones: cada jugador recibe una, sin repetir ---------- */
 const pl=(n,a,b)=>`${n} ${n===1?a:b}`;
 const SONGS = {
-  bichota:  {t:"BICHOTA",              a:"KAROL G",                       id:1560071918, why:x=>`Líder de la primera vuelta con ${x.R.pts} puntos. Aquí manda quien va primero, y lo sabe todo el grupo.`},
+  bichota:  {t:"We Are the Champions",  a:"Queen",                         id:1440651281, why:x=>`Líder de la primera vuelta con ${x.R.pts} puntos. No time for losers: aquí manda quien va primero.`},
   silence:  {t:"The Sound of Silence", a:"Simon & Garfunkel",             id:192480260,  why:x=>`${pl(x.R.pj,"partido","partidos")} y ninguna victoria. Hay silencios que lo dicen todo… y una vuelta entera para romperlo.`},
-  vacaciones:{t:"Me Fui de Vacaciones",a:"Bad Bunny",                     id:1622046237, ok:x=>x.R.pj<=1&&x.pend>=2, why:x=>`${x.R.pj?`Un partido jugado`:`Ningún partido jugado`} y ${pl(x.pend,"pendiente","pendientes")}. La liga en septiembre, tú en modo fuera de la oficina.`},
+  vacaciones:{t:"Hoy No Me Puedo Levantar",a:"Mecano",                   id:1559885440, ok:x=>x.R.pj<=1&&x.pend>=2, why:x=>`${x.R.pj?`Un partido jugado`:`Ningún partido jugado`} y ${pl(x.pend,"pendiente","pendientes")}. Hoy no me puedo levantar… ni para ir a la pista.`},
   desaparecido:{t:"Desaparecido",      a:"Manu Chao",                     id:725493637,  ok:x=>x.woL>=1, why:x=>`${pl(x.woL,"WO","WO")} en contra. Tu rival te esperó en la pista… y la pista sigue esperando.`},
   culpa:    {t:"Échame La Culpa",      a:"Luis Fonsi & Demi Lovato",      id:1447401618, ok:x=>!!x.refix, why:x=>`${x.refix.vs}: ${x.refix.n} fechas fijadas y el partido sin jugar. Échame la culpa… pero a medias.`},
   despacito:{t:"Despacito",            a:"Luis Fonsi & Daddy Yankee",     id:1447401620, ok:x=>x.late>=2, why:x=>`${x.late} de tus partidos se fueron de su jornada. Tú juegas así: despacito, muy despacito.`},
   gasolina: {t:"Gasolina",             a:"Daddy Yankee",                  id:1786000124, ok:x=>x.R.best>=2, why:x=>`${x.R.best} victorias seguidas. Ese depósito no se vacía nunca.`},
-  calma:    {t:"Con Calma",            a:"Daddy Yankee & Snow",           id:1449106558, ok:x=>x.easy>=1, why:x=>x.R.jc<=x.R.pj*3?`${fmtN(x.R.jf)} juegos ganados y solo ${x.R.jc} cedidos. Ni Nadal en la Chatrier. Todo con calma.`:`${pl(x.easy,"victoria","victorias")} sin despeinarte${x.R.bag?` y ${x.R.bag} ${x.R.bag===1?"rosco":"roscos"} repartidos`:""}. Todo con calma.`},
-  tusa:     {t:"Tusa",                 a:"KAROL G & Nicki Minaj",         id:1560072127, ok:x=>x.tight>=1, why:x=>`${pl(x.tight,"derrota","derrotas")} por la mínima. Tan cerca… y tan lejos. Esa tusa se cura en febrero.`},
-  safaera:  {t:"Safaera",              a:"Bad Bunny, Jowell & Randy, Ñengo Flow", id:1500776935, ok:x=>x.stb>=1, why:x=>`${pl(x.stb,"super tie-break","super tie-breaks")}. Tus partidos cambian de ritmo cada dos minutos y la grada lo agradece.`},
-  levanto:  {t:"Ella Me Levantó",      a:"Daddy Yankee",                  id:1786000517, ok:x=>x.R.rem>=1, why:x=>`${pl(x.R.rem,"remontada","remontadas")} después de perder el primer set. Te tumban y te levantas.`},
+  calma:    {t:"Dale Don Dale",          a:"Don Omar",                      id:1467968831, ok:x=>x.easy>=1, why:x=>x.R.jc<=x.R.pj*3?`${fmtN(x.R.jf)} juegos ganados y solo ${x.R.jc} cedidos. Tú no juegas: le das, y le das.`:`${pl(x.easy,"victoria","victorias")} cediendo 4 juegos o menos. Tú no juegas: le das, y le das.`},
+  tusa:     {t:"Corazón Partío",         a:"Alejandro Sanz",                id:478735639,  ok:x=>x.tight>=1, why:x=>`${pl(x.tight,"derrota","derrotas")} por la mínima. Tan cerca y tan lejos: tiritas pa' ese corazón.`},
+  safaera:  {t:"The Final Countdown",    a:"Europe",                        id:196480329,  ok:x=>x.stb>=1, why:x=>`${pl(x.stb,"super tie-break","super tie-breaks")}. Lo tuyo nunca se decide antes de la cuenta atrás final.`},
+  levanto:  {t:"I Will Survive",         a:"Gloria Gaynor",                 id:1443818368, ok:x=>x.R.rem>=1, why:x=>`${pl(x.R.rem,"remontada","remontadas")} después de perder el primer set. Te dan por muerto y sobrevives.`},
   resistire:{t:"Resistiré",            a:"Dúo Dinámico",                  id:292365929,  ok:x=>x.R.pp>=2&&x.R.pp>x.R.pg, why:x=>`${x.R.pg}–${x.R.pp} y sigues pidiendo pista. Eso, en esta liga, es de héroes.`},
   kuduro:   {t:"Danza Kuduro",         a:"Don Omar & Lucenzo",            id:1440636498, ok:x=>x.R.pj>0&&x.R.pj===x.maxPj, why:x=>`${x.R.pj} partidos: nadie ha pisado más la pista que tú. En una liga de aplazados, eso es oro.`},
   callaita: {t:"Callaita",             a:"Bad Bunny & Tainy",             id:1622046245, ok:x=>x.R.pj>0&&x.R.pos<=4&&x.votes<=1, why:x=>`${x.R.pos}.º de la tabla y casi nadie habla de ti. Sin hacer ruido, pero ahí arriba.`},
-  ojitos:   {t:"Ojitos Lindos",        a:"Bad Bunny & Bomba Estéreo",     id:1622045962, why:x=>`${x.votes} votos MVP: nadie ha recibido más. La grada solo tiene ojos para ti.`},
+  ojitos:   {t:"Bonito",                 a:"Jarabe de Palo",                id:306349246,  why:x=>`${x.votes} votos MVP: nadie ha recibido más. A la grada todo lo tuyo le parece bonito.`},
   titi:     {t:"Tití Me Preguntó",     a:"Bad Bunny",                     id:1622045635, why:x=>`El mejor pronosticador de la ida: ${x.pred.hits} de ${x.pred.n} aciertos. Todos te preguntan quién gana.`},
   losiento: {t:"Lo Siento BB:/",       a:"Tainy, Bad Bunny & Julieta Venegas", id:1586673104, ok:x=>x.R.pj>0&&x.R.pos>=8, why:x=>`Cierras la ida ${x.R.pos}.º. Lo siento, pero la segunda vuelta te debe una.`},
   paso:     {t:"Lo Que Pasó, Pasó",    a:"Daddy Yankee",                  id:1786000220, ok:x=>x.R.pj>0&&x.R.pp>=x.R.pg, why:x=>`Balance de ${x.R.pg}–${x.R.pp}. Lo que pasó, pasó: en febrero, borrón y cuenta nueva.`},
-  bonito:   {t:"Me Porto Bonito",      a:"Bad Bunny & Chencho Corleone",  id:1622045634, ok:x=>x.R.pj>0, why:x=>`${x.R.pg}–${x.R.pp} y ${x.R.pos}.º puesto. Una ida sin sobresaltos: te has portado bonito.`},
+  bonito:   {t:"Bailando",               a:"Enrique Iglesias, Descemer Bueno & Gente de Zona", id:1443368808, ok:x=>x.R.pj>0, why:x=>`${x.R.pg}–${x.R.pp} y ${x.R.pos}.º puesto. Una ida a tu ritmo, sin sobresaltos: bailando.`},
 };
 const q_=s=>encodeURIComponent(s.t+" "+s.a.split(/,|&/)[0].trim());
 const listenLinks=s=>`<a class="rc-l sp" href="https://open.spotify.com/search/${q_(s)}" target="_blank" rel="noopener">Spotify</a><a class="rc-l am" href="https://music.apple.com/es/search?term=${q_(s)}" target="_blank" rel="noopener">Apple Music</a><a class="rc-l yt" href="https://music.youtube.com/search?q=${q_(s)}" target="_blank" rel="noopener">YouTube</a>`;
@@ -418,6 +418,12 @@ async function previews(){
     const ids=[...new Set([...Object.values(SONGS),...Object.values(TR)].map(s=>s.id))].join(",");
     const r=await fetch(`https://itunes.apple.com/lookup?id=${ids}&country=es`).then(r=>r.json());
     PREV={}; (r.results||[]).forEach(t=>{ if(t.previewUrl) PREV[t.trackId]={url:t.previewUrl,art:(t.artworkUrl100||"").replace("100x100bb","600x600bb")}; });
+    // Si algún id no responde (catálogo cambiado), se busca por título y artista y se guarda con el mismo id
+    const miss=Object.values(SONGS).filter(s=>!PREV[s.id]);
+    await Promise.all(miss.map(async s=>{ try{ const q=encodeURIComponent(s.t+" "+s.a.split(/,|&/)[0].trim());
+      const k=await fetch(`https://itunes.apple.com/search?term=${q}&entity=song&limit=5&country=es`).then(r=>r.json());
+      const a0=s.a.split(/,|&/)[0].trim().toLowerCase(), t=(k.results||[]).find(z=>z.previewUrl&&(z.artistName||"").toLowerCase().includes(a0));
+      if(t) PREV[s.id]={url:t.previewUrl,art:(t.artworkUrl100||"").replace("100x100bb","600x600bb")}; }catch(e){} }));
   }catch(e){ PREV={}; }
   return PREV;
 }
