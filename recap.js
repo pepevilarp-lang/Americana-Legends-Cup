@@ -16,7 +16,7 @@ const IDA = 9;
 const pl=(n,a,b)=>`${n} ${n===1?a:b}`;
 const SONGS = {
   bichota:  {t:"We Are the Champions",  a:"Queen",                         id:1440651281, why:x=>`Líder de la primera vuelta con ${x.R.pts} puntos. Aquí manda quien va primero, y lo sabe todo el grupo.`},
-  silence:  {t:"The Sound of Silence", a:"Simon & Garfunkel",             id:192480260,  why:x=>`${pl(x.R.pj,"partido","partidos")} y ninguna victoria. Hay silencios que lo dicen todo… y una vuelta entera para romperlo.`},
+  silence:  {t:"The Sound of Silence", a:"Simon & Garfunkel",             id:192480260,  why:x=>x.R.pos===PLAYERS.length?`Último de la ida con ${pl(x.R.pts,"punto","puntos")}. Hay silencios que lo dicen todo… y una vuelta entera para romperlo.`:`${pl(x.R.pj,"partido","partidos")} y ninguna victoria. Hay silencios que lo dicen todo… y una vuelta entera para romperlo.`},
   vacaciones:{t:"Hoy No Me Puedo Levantar",a:"Mecano",                   id:1559885440, ok:x=>x.R.pj<=1&&x.pend>=2, why:x=>`${x.R.pj?`Un partido jugado`:`Ningún partido jugado`} y ${pl(x.pend,"pendiente","pendientes")}. Hoy no me puedo levantar… ni para ir a la pista.`},
   desaparecido:{t:"Desaparecido",      a:"Manu Chao",                     id:725493637,  ok:x=>x.woL>=1, why:x=>`${pl(x.woL,"WO","WO")} en contra. Tu rival te esperó en la pista… y la pista sigue esperando.`},
   culpa:    {t:"Échame La Culpa",      a:"Luis Fonsi & Demi Lovato",      id:1447401618, ok:x=>!!x.refix, why:x=>`${x.refix.vs}: ${x.refix.n} fechas fijadas y el partido sin jugar. Échame la culpa… pero a medias.`},
@@ -139,11 +139,10 @@ function idaStats(){
     // Reparto de canciones: puntuación por perfil, la más alta se queda la canción
     const cand=[];
     PLAYERS.forEach(p=>{ const x=out[p.id], R=x.R, add=(k,s)=>{ if(s>0) cand.push({id:p.id,k,s}); };
-      add("silence", R.pj>0&&R.pg===0&&R.pp>=2?1000:0);
+      add("silence", R.pj>0&&R.pos===PLAYERS.length?1100:R.pj>0&&R.pg===0&&R.pp>=2?1000:0);   // el último se lleva The Sound of Silence
       add("bichota", R.pj>=2&&R.pos===1?900:0);
       add("vacaciones", R.pj<=1&&x.pend>=2?600+x.pend*30:0);
       add("desaparecido", x.woL>=1?560+x.woL*40:0);
-      add("losiento", R.pg>0&&R.pos===PLAYERS.length?500:0);
       add("calma", x.easy>=2&&R.jc<=R.pj*3?300+x.easy*20:0);   // arrasando: casi sin ceder juegos
       add("despacito", x.late>=3?150+x.late*30:0);
       add("ojitos", x.votes>=2&&x.votes===maxVotes?130+x.votes*10:0);
