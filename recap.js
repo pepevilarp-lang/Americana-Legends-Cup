@@ -15,14 +15,14 @@ const IDA = 9;
 /* ---------- Canciones: cada jugador recibe una, sin repetir ---------- */
 const pl=(n,a,b)=>`${n} ${n===1?a:b}`;
 const SONGS = {
-  bichota:  {t:"We Are the Champions",  a:"Queen",                         id:1440651281, why:x=>`Líder de la primera vuelta con ${x.R.pts} puntos. No time for losers: aquí manda quien va primero.`},
+  bichota:  {t:"We Are the Champions",  a:"Queen",                         id:1440651281, why:x=>`Líder de la primera vuelta con ${x.R.pts} puntos. Aquí manda quien va primero, y lo sabe todo el grupo.`},
   silence:  {t:"The Sound of Silence", a:"Simon & Garfunkel",             id:192480260,  why:x=>`${pl(x.R.pj,"partido","partidos")} y ninguna victoria. Hay silencios que lo dicen todo… y una vuelta entera para romperlo.`},
   vacaciones:{t:"Hoy No Me Puedo Levantar",a:"Mecano",                   id:1559885440, ok:x=>x.R.pj<=1&&x.pend>=2, why:x=>`${x.R.pj?`Un partido jugado`:`Ningún partido jugado`} y ${pl(x.pend,"pendiente","pendientes")}. Hoy no me puedo levantar… ni para ir a la pista.`},
   desaparecido:{t:"Desaparecido",      a:"Manu Chao",                     id:725493637,  ok:x=>x.woL>=1, why:x=>`${pl(x.woL,"WO","WO")} en contra. Tu rival te esperó en la pista… y la pista sigue esperando.`},
   culpa:    {t:"Échame La Culpa",      a:"Luis Fonsi & Demi Lovato",      id:1447401618, ok:x=>!!x.refix, why:x=>`${x.refix.vs}: ${x.refix.n} fechas fijadas y el partido sin jugar. Échame la culpa… pero a medias.`},
   despacito:{t:"Despacito",            a:"Luis Fonsi & Daddy Yankee",     id:1447401620, ok:x=>x.late>=2, why:x=>`${x.late} de tus partidos se fueron de su jornada. Tú juegas así: despacito, muy despacito.`},
   gasolina: {t:"Gasolina",             a:"Daddy Yankee",                  id:1786000124, ok:x=>x.R.best>=2, why:x=>`${x.R.best} victorias seguidas. Ese depósito no se vacía nunca.`},
-  calma:    {t:"Dale Don Dale",          a:"Don Omar",                      id:1467968831, ok:x=>x.easy>=1, why:x=>x.R.jc<=x.R.pj*3?`${fmtN(x.R.jf)} juegos ganados y solo ${x.R.jc} cedidos. Tú no juegas: le das, y le das.`:`${pl(x.easy,"victoria","victorias")} cediendo 4 juegos o menos. Tú no juegas: le das, y le das.`},
+  calma:    {t:"Another One Bites the Dust", a:"Queen", id:"s:aobtd", ok:x=>x.easy>=1, why:x=>x.R.jc<=x.R.pj*3?`${fmtN(x.R.jf)} juegos ganados y solo ${x.R.jc} cedidos. Rival que pisa tu pista, rival que muerde el polvo.`:`${pl(x.easy,"victoria","victorias")} cediendo 4 juegos o menos. Otro que muerde el polvo.`},
   tusa:     {t:"Corazón Partío",         a:"Alejandro Sanz",                id:478735639,  ok:x=>x.tight>=1, why:x=>`${pl(x.tight,"derrota","derrotas")} por la mínima. Tan cerca y tan lejos: tiritas pa' ese corazón.`},
   safaera:  {t:"The Final Countdown",    a:"Europe",                        id:196480329,  ok:x=>x.stb>=1, why:x=>`${pl(x.stb,"super tie-break","super tie-breaks")}. Lo tuyo nunca se decide antes de la cuenta atrás final.`},
   levanto:  {t:"I Will Survive",         a:"Gloria Gaynor",                 id:1443818368, ok:x=>x.R.rem>=1, why:x=>`${pl(x.R.rem,"remontada","remontadas")} después de perder el primer set. Te dan por muerto y sobrevives.`},
@@ -34,6 +34,44 @@ const SONGS = {
   losiento: {t:"Lo Siento BB:/",       a:"Tainy, Bad Bunny & Julieta Venegas", id:1586673104, ok:x=>x.R.pj>0&&x.R.pos>=8, why:x=>`Cierras la ida ${x.R.pos}.º. Lo siento, pero la segunda vuelta te debe una.`},
   paso:     {t:"Lo Que Pasó, Pasó",    a:"Daddy Yankee",                  id:1786000220, ok:x=>x.R.pj>0&&x.R.pp>=x.R.pg, why:x=>`Balance de ${x.R.pg}–${x.R.pp}. Lo que pasó, pasó: en febrero, borrón y cuenta nueva.`},
   bonito:   {t:"Bailando",               a:"Enrique Iglesias, Descemer Bueno & Gente de Zona", id:1443368808, ok:x=>x.R.pj>0, why:x=>`${x.R.pg}–${x.R.pp} y ${x.R.pos}.º puesto. Una ida a tu ritmo, sin sobresaltos: bailando.`},
+  // Pierde siempre
+  highway:  {t:"Highway to Hell",        a:"AC/DC",            id:"s:highway",   ok:x=>x.R.pj>0&&x.R.pp>x.R.pg, why:x=>`${x.R.pg}–${x.R.pp}. Esta ida ha sido una autopista con una sola dirección, y no era hacia arriba.`},
+  everybody:{t:"Everybody Hurts",        a:"R.E.M.",           id:"s:everybody", ok:x=>x.R.pp>=2&&x.R.pp>x.R.pg, why:x=>`${pl(x.R.pp,"derrota","derrotas")} en la ida. Todo el mundo sufre a veces; tú, un poco más a menudo.`},
+  carnaval: {t:"La Vida Es Un Carnaval", a:"Celia Cruz",       id:"s:carnaval",  ok:x=>x.R.pj>0&&x.R.pp>x.R.pg, why:x=>`${x.R.pg}–${x.R.pp} y la sonrisa intacta. Para ti perder también es parte de la fiesta.`},
+  rosas:    {t:"Rosas",                  a:"La Oreja de Van Gogh", id:"s:rosas",  ok:x=>x.R.pp>=2, why:x=>`${pl(x.R.pp,"derrota","derrotas")} en la ida. Esta vuelta te ha dejado más espinas que rosas.`},
+  // Gana siempre
+  best:     {t:"The Best",               a:"Tina Turner",      id:"s:best",      ok:x=>x.R.pg>=3&&x.R.pg>=x.R.pp*2, why:x=>`${x.R.pg}–${x.R.pp}. Simplemente, de lo mejor que ha pisado la pista esta ida.`},
+  canttouch:{t:"Can't Be Touched",       a:"Roy Jones Jr.",    id:"s:canttouch", ok:x=>x.R.pg>=2&&x.R.pp===0, why:x=>`Invicto en la ida: ${x.R.pg}–0. Nadie te ha podido tocar.`},
+  dontstop: {t:"Don't Stop Me Now",      a:"Queen",            id:"s:dontstop",  ok:x=>x.R.best>=2, why:x=>`${x.R.best} victorias seguidas. No hay quien te pare.`},
+  eyetiger: {t:"Eye of the Tiger",       a:"Survivor",         id:"s:eyetiger",  ok:x=>x.R.best>=2||x.R.pg>=3, why:x=>`${x.R.pg} victorias en la ida y la mirada del tigre intacta.`},
+  granoche: {t:"Mi Gran Noche",          a:"Raphael",          id:"s:granoche",  ok:x=>!!x.upset&&x.upset.pe<.45, why:x=>`Ganaste a ${x.upset?P[x.upset.m.a===x.id?x.upset.m.b:x.upset.m.a].first:""} cuando nadie daba un duro por ti. Esa fue tu gran noche.`},
+  // Aplaza todos los partidos
+  stayorgo: {t:"Should I Stay or Should I Go", a:"The Clash",  id:"s:stayorgo",  ok:x=>x.late>=2, why:x=>`${x.late} partidos fuera de su jornada. ¿Juegas o no juegas? Ni tú lo sabes.`},
+  lazy:     {t:"The Lazy Song",          a:"Bruno Mars",       id:"s:lazy",      ok:x=>x.late>=2, why:x=>`${x.late} partidos fuera de plazo. Hoy no apetece… y mañana tampoco.`},
+  wait:     {t:"Wait",                   a:"M83",              id:"s:wait",      ok:x=>x.late>=2, why:x=>`${x.late} partidos fuera de su jornada. Tus rivales siguen esperando.`},
+  nevergonna:{t:"Never Gonna Give You Up", a:"Rick Astley",    id:"s:nevergonna",ok:x=>!!x.refix, why:x=>`${x.refix.vs}: ${x.refix.n} fechas fijadas y el partido sin jugar. Nunca renuncias… a aplazarlo.`},
+  onemore:  {t:"One More Time",          a:"Daft Punk",        id:"s:onemore",   ok:x=>x.late>=2, why:x=>`${x.late} partidos movidos de su jornada. Otra vez. Y otra. Y una más.`},
+  // Nunca aparece
+  withoutme:{t:"Without Me",             a:"Eminem",           id:"s:withoutme", ok:x=>x.R.pj<=1&&x.pend>=2, why:x=>`${x.R.pj?"Un partido jugado":"Ningún partido jugado"} y ${pl(x.pend,"pendiente","pendientes")}. La liga sigue… sin ti.`},
+  // Excusas: dice en las encuestas que el resultado no refleja el partido
+  sorry:    {t:"Sorry",                  a:"Justin Bieber",    id:"s:sorry",     ok:x=>x.sv.noRefleja>=2, why:x=>`${x.sv.noRefleja} encuestas diciendo que el resultado no refleja el partido. Lo sentimos, pero sí lo refleja.`},
+  mentira:  {t:"Mentira",                a:"La Ley",           id:"s:mentira",   ok:x=>x.sv.noRefleja>=2, why:x=>`${x.sv.noRefleja} veces has dicho que el marcador no hace justicia. El marcador no miente.`},
+  // Siempre remonta
+  itsmylife:{t:"It's My Life",           a:"Bon Jovi",         id:"s:itsmylife", ok:x=>x.R.rem>=1, why:x=>`${pl(x.R.rem,"remontada","remontadas")} tras perder el primer set. Mientras haya partido, hay vida.`},
+  survivor: {t:"Survivor",               a:"Destiny's Child",  id:"s:survivor",  ok:x=>x.R.rem>=1, why:x=>`${pl(x.R.rem,"remontada","remontadas")} en la ida. Te dan por muerto y sigues ahí.`},
+  stronger: {t:"Stronger",               a:"Britney Spears",   id:"s:stronger",  ok:x=>x.R.rem>=1, why:x=>`${pl(x.R.rem,"vez","veces")} perdiendo el primer set y saliendo más fuerte.`},
+  // Se viene arriba por ganar un partido
+  livin:    {t:"Livin' la Vida Loca",    a:"Ricky Martin",     id:"s:livin",     ok:x=>x.R.pg===1&&x.R.pj>=2, why:x=>`Una victoria en la ida y ya te sientes el rey de la pista.`},
+  partyrock:{t:"Party Rock Anthem",      a:"LMFAO",            id:"s:partyrock", ok:x=>x.R.pg===1&&x.R.pj>=2, why:x=>`${x.R.pg}–${x.R.pp}. Una victoria y ya montas la fiesta.`},
+  // Juega fatal pero mucho ego
+  daledon:  {t:"Dale Don Dale",          a:"Don Omar",         id:"s:daledon",   ok:x=>x.R.pp>x.R.pg&&x.sv.noRefleja>=1, why:x=>`${x.R.pg}–${x.R.pp}, pero en las encuestas el resultado nunca te hace justicia. Tú dale, que algún día entra.`},
+  pobrediabla:{t:"Pobre Diabla",         a:"Don Omar",         id:"s:pobrediabla", ok:x=>x.R.pp>x.R.pg&&x.sv.noRefleja>=1, why:x=>`${x.R.pg}–${x.R.pp} y la autoestima por las nubes. Pobre diablo.`},
+  // Juega una vez al mes pero se cree profesional
+  gonnafly: {t:"Gonna Fly Now",          a:"Bill Conti",       id:"s:gonnafly",  ok:x=>x.R.pj>=1&&x.R.pj*2<=x.maxPj&&x.R.pg>=1, why:x=>`${pl(x.R.pj,"partido","partidos")} en toda la ida, y cada uno lo vives como la final de Rocky.`},
+  remember: {t:"Remember the Name",      a:"Fort Minor",       id:"s:remember",  ok:x=>x.R.pj>=1&&x.R.pj*2<=x.maxPj, why:x=>`Solo ${pl(x.R.pj,"partido","partidos")} en la ida. Que no se olviden de tu nombre.`},
+  thunder:  {t:"Thunderstruck",          a:"AC/DC",            id:"s:thunder",   ok:x=>x.R.pj>=1&&x.R.pj*2<=x.maxPj, why:x=>`${pl(x.R.pj,"partido","partidos")} en la ida: apareces como un rayo y desapareces igual de rápido.`},
+  unstoppable:{t:"Unstoppable",          a:"Sia",              id:"s:unstoppable", ok:x=>x.R.pj>=1&&x.R.pj*2<=x.maxPj&&x.R.pg>=1, why:x=>`Juegas poco, pero cuando juegas te crees imparable.`},
+  vivirvida:{t:"Vivir Mi Vida",          a:"Marc Anthony",     id:"s:vivirvida", ok:x=>x.R.pj>=1&&x.R.pj*2<=x.maxPj, why:x=>`${pl(x.R.pj,"partido","partidos")} en la ida. Tú vives tu vida, y la liga ya si eso.`},
 };
 const q_=s=>encodeURIComponent(s.t+" "+s.a.split(/,|&/)[0].trim());
 const listenLinks=s=>`<a class="rc-l sp" href="https://open.spotify.com/search/${q_(s)}" target="_blank" rel="noopener">Spotify</a><a class="rc-l am" href="https://music.apple.com/es/search?term=${q_(s)}" target="_blank" rel="noopener">Apple Music</a><a class="rc-l yt" href="https://music.youtube.com/search?q=${q_(s)}" target="_blank" rel="noopener">YouTube</a>`;
@@ -118,6 +156,19 @@ function idaStats(){
       add("callaita", R.pos<=3&&R.pos>1&&x.votes<=1&&R.pj>0?110:0);
       add("calma", x.easy>=2?70+x.easy*25+R.bag*10:0);
       add("kuduro", R.pj===maxPj&&R.pj>=4?60+R.pj*5:0);
+      // Perfiles con varias canciones: la primera libre para cada uno
+      const pool=(ks,base)=>{ if(base>0) ks.forEach((k,i)=>{ if(SONGS[k]&&(!SONGS[k].ok||SONGS[k].ok(x))) add(k,base-i*2); }); };
+      pool(["canttouch","best","eyetiger","dontstop"], R.pg>=3&&R.pg>=R.pp*2?320+R.pg*10:0);
+      pool(["granoche"], x.upset&&x.upset.pe<.4?140:0);
+      pool(["itsmylife","survivor","stronger"], R.rem?85+R.rem*40:0);
+      pool(["stayorgo","lazy","wait","onemore"], x.late>=2?140+x.late*25:0);
+      pool(["nevergonna"], x.refix?400:0);
+      pool(["withoutme"], R.pj<=1&&x.pend>=2?590+x.pend*30:0);
+      pool(["sorry","mentira"], x.sv.noRefleja>=2&&R.pp>=R.pg?240+x.sv.noRefleja*20:0);
+      pool(["daledon","pobrediabla"], R.pp>R.pg&&x.sv.noRefleja>=1?120:0);
+      pool(["livin","partyrock"], R.pg===1&&R.pj>=3?135:0);
+      pool(["gonnafly","remember","unstoppable","thunder","vivirvida"], R.pj>=1&&R.pj*2<=maxPj&&R.pj<maxPj?115:0);
+      pool(["highway","everybody","rosas","carnaval"], R.pp>R.pg&&R.pp>=2?95+R.pp*8:0);
       add("despacito", x.late>=2?55+x.late*10:0);
       add("paso", R.pp>R.pg&&R.pos>=6?60+(R.pp-R.pg)*10:0);
       Object.entries(SONGS).forEach(([k,S])=>{ if(S.ok&&S.ok(x)) add(k,1); });   // comodines: solo si la frase es cierta
@@ -189,9 +240,13 @@ const TR = {
   bonito:   {t:"Bonito",               a:"Jarabe de Palo",           id:306349246},
   granoche: {t:"Mi Gran Noche",        a:"Raphael",                  id:734819808},
   hoynome:  {t:"Hoy No Me Puedo Levantar", a:"Mecano",               id:1559885440},
+  sevennation:{t:"Seven Nation Army",   a:"The White Stripes",       id:"t:sevennation"},
+  freed:    {t:"Freed from Desire",    a:"Gala",                     id:"t:freed"},
+  sandstorm:{t:"Sandstorm",            a:"Darude",                   id:"t:sandstorm"},
+  finalcd:  {t:"The Final Countdown",  a:"Europe",                   id:196480329},
   quedo:    {t:"Me Quedo Contigo",     a:"Los Chunguitos",           id:691914430},
 };
-const HOOK = {"september": "Porque todo arrancó un 28 de septiembre.","migente": "Porque esto va de mi gente: 10 amigos y una liga.","amanecer": "Porque hay partidos que se aplazan hasta el amanecer.","porahi": "Porque, con tanto aplazamiento, medio liga estaba bailando por ahí.","vivir": "Porque esta liga se vive. Y tú la vives así.","limbo": "Porque hay quien juega en otra dimensión.","shaky": "Porque estos números hacen temblar a cualquiera.","inmyhead": "Porque esas derrotas siguen en tu cabeza.","bici": "Porque la tabla sube y baja como una bicicleta.","perdon": "Porque hay temporadas que piden perdón.","dura": "Porque así de dura ha sido tu ida.","culpa": "Porque a alguien hay que echarle la culpa.","amigos": "¿Amigos? En la pista no hay amigos.","abusadora": "Porque hay rivales que abusan sin piedad.","pajaritos": "Porque ese día te pintaron pajaritos.","bailando": "Porque ese día bailaste a tu rival.","gozadera": "Porque la grada es una gozadera.","corazon": "Gracias, de corazón.","livin": "Porque esta liga es la vida loca.","mordidita": "Porque cada partido deja su mordidita.","ventepaca": "Vente pa' cá, que esto no ha acabado.","subeme": "Súbele el volumen a estos números.","bailamos": "Porque en la pista bailamos todos.","chantaje": "Porque contra algunos rivales todo vale.","tortura": "Porque hay partidos que son una tortura.","hips": "Porque los números no mienten.","loca": "Porque esta ida ha sido una locura.","partio": "Porque hay derrotas que te dejan el corazón partío.","rakata": "Porque ganaste a ritmo de rakata.","levanto": "Porque esta liga te ha levantado.","daledon": "Porque había que darle. Y le diste.","salio": "Porque al final siempre sale el sol.","ellayyo": "Porque algunas rivalidades son cosa de dos.","obsesion": "Porque esa derrota ya es una obsesión.","propuesta": "Porque la revancha es una propuesta indecente.","travesuras": "Porque en la pista hiciste tus travesuras.","felices": "Porque aquí cabemos todos: felices los diez.","hawai": "Porque arriba de la tabla se está como en Hawái.","sixam": "Porque hay partidos que parece que acaban a las 6 AM.","ayvamos": "¡Ay, vamos! Que esto sigue.","ginza": "Porque esta grada lo pide.","calma": "Porque todo, con calma.","taxi": "Porque esta racha no la para ni un taxi.","camisa": "Porque hay días de camisa negra.","adios": "Porque a Dios le pides una segunda vuelta así.","mayores": "Porque esto ya es cosa de mayores.","sincontrato": "Porque aquí se juega sin contrato y con orgullo.","lomalo": "Porque lo malo también se celebra.","megustas": "Porque esta liga, sencillamente, nos gusta.","bonito": "Porque, al final, todo te parece bonito.","granoche": "Porque esta primera vuelta ha sido una gran noche.","hoynome": "Porque los pronósticos y los votos dejaron de levantarse.","quedo": "Porque, con todo, me quedo con esta liga."};
+const HOOK = {"september": "Porque todo arrancó un 28 de septiembre.","migente": "Porque esto va de mi gente: 10 amigos y una liga.","amanecer": "Porque hay partidos que se aplazan hasta el amanecer.","porahi": "Porque, con tanto aplazamiento, medio liga estaba bailando por ahí.","vivir": "Porque esta liga se vive. Y tú la vives así.","limbo": "Porque hay quien juega en otra dimensión.","shaky": "Porque estos números hacen temblar a cualquiera.","inmyhead": "Porque esas derrotas siguen en tu cabeza.","bici": "Porque la tabla sube y baja como una bicicleta.","perdon": "Porque hay temporadas que piden perdón.","dura": "Porque así de dura ha sido tu ida.","culpa": "Porque a alguien hay que echarle la culpa.","amigos": "¿Amigos? En la pista no hay amigos.","abusadora": "Porque hay rivales que abusan sin piedad.","pajaritos": "Porque ese día te pintaron pajaritos.","bailando": "Porque ese día bailaste a tu rival.","gozadera": "Porque la grada es una gozadera.","corazon": "Gracias, de corazón.","livin": "Porque esta liga es la vida loca.","mordidita": "Porque cada partido deja su mordidita.","ventepaca": "Vente pa' cá, que esto no ha acabado.","subeme": "Súbele el volumen a estos números.","bailamos": "Porque en la pista bailamos todos.","chantaje": "Porque contra algunos rivales todo vale.","tortura": "Porque hay partidos que son una tortura.","hips": "Porque los números no mienten.","loca": "Porque esta ida ha sido una locura.","partio": "Porque hay derrotas que te dejan el corazón partío.","rakata": "Porque ganaste a ritmo de rakata.","levanto": "Porque esta liga te ha levantado.","daledon": "Porque había que darle. Y le diste.","salio": "Porque al final siempre sale el sol.","ellayyo": "Porque algunas rivalidades son cosa de dos.","obsesion": "Porque esa derrota ya es una obsesión.","propuesta": "Porque la revancha es una propuesta indecente.","travesuras": "Porque en la pista hiciste tus travesuras.","felices": "Porque aquí cabemos todos: felices los diez.","hawai": "Porque arriba de la tabla se está como en Hawái.","sixam": "Porque hay partidos que parece que acaban a las 6 AM.","ayvamos": "¡Ay, vamos! Que esto sigue.","ginza": "Porque esta grada lo pide.","calma": "Porque todo, con calma.","taxi": "Porque esta racha no la para ni un taxi.","camisa": "Porque hay días de camisa negra.","adios": "Porque a Dios le pides una segunda vuelta así.","mayores": "Porque esto ya es cosa de mayores.","sincontrato": "Porque aquí se juega sin contrato y con orgullo.","lomalo": "Porque lo malo también se celebra.","megustas": "Porque esta liga, sencillamente, nos gusta.","bonito": "Porque, al final, todo te parece bonito.","granoche": "Porque esta primera vuelta ha sido una gran noche.","hoynome": "Porque los pronósticos y los votos dejaron de levantarse.","quedo": "Porque, con todo, me quedo con esta liga.","sevennation": "Porque esto ya suena a estadio.","freed": "Porque estos números se cantan a gritos.","sandstorm": "Porque esta grada no para.","finalcd": "Porque esto se decide en la cuenta atrás."};
 /* Ánimos: cada historia tira de uno; a cada jugador le tocan canciones distintas y sin repetir artista */
 const MOOD = {
   fiesta:   ["migente","gozadera","bailando","vivir","limbo","shaky","livin","mordidita","ventepaca","subeme","bailamos","hips","loca","levanto","daledon","salio","travesuras","felices","hawai","sixam","ayvamos","ginza","calma","taxi","camisa","mayores","lomalo","bici","rakata"],
@@ -208,8 +263,8 @@ function isPaliza(m,me){ const r=result(m); if(!r||r.wo) return false; const sid
 function bgFor(k,x,L){
   const R=x.R, id=x.id;
   switch(k){
-    case "liga": return ["september"];                                   // empezó en septiembre
-    case "cifras": return "fiesta";
+    case "liga": return ["sevennation","september"];                                   // empezó en septiembre
+    case "cifras": return ["freed","sandstorm"];
     case "plazos": return L.played&&L.onTime/L.played<.5?["amanecer","sixam"]:"fiesta";   // partidos que acaban jugándose «hasta el amanecer»
     case "honores": return L.mostFixed&&!L.mostFixed.played?["culpa","porahi"]:L.late>=5?["porahi","amanecer"]:"fiesta";   // a alguien hay que echarle la culpa
     case "fuera": return ["hoynome","subeme"];
@@ -221,7 +276,7 @@ function bgFor(k,x,L){
       const beat=R.res.some(m=>(m.a===x.nemesis||m.b===x.nemesis)&&isPaliza(m,id));
       return (h.l>=2||beat)?["abusadora","amigos"]:["amigos","abusadora"]; }
     case "match": return !x.match||x.match.won?"fiesta":isPaliza(x.match.m,id)?["pajaritos","perdon"]:"derrota";
-    case "crowd": return "fiesta";
+    case "crowd": return ["sandstorm","freed"];
     case "thanks": return "nostalgia";
   }
   return "fiesta";
@@ -411,20 +466,22 @@ function pickJoke(c,used,seed){ const ok=c.filter(Boolean).filter(j=>!used.has(j
 const quipHTML=t=>t?`<p class="rc-quip">${esc(t)}</p>`:"";
 
 /* ---------- Audio: preview oficial de 30 s ---------- */
-let PREV=null;
-async function previews(){
-  if(PREV) return PREV;
-  try{
-    const ids=[...new Set([...Object.values(SONGS),...Object.values(TR)].map(s=>s.id))].join(",");
+let PREV=null, PREV0=null; const SRCH={};
+const allTracks=()=>[...Object.values(SONGS),...Object.values(TR)];
+const trackById=id=>allTracks().find(o=>o.id===id);
+const needFor=d=>[d.song,...d.list.map(z=>trackById(z.track))].filter(Boolean);
+async function searchOne(s){ try{ const a0=s.a.split(/,|&/)[0].trim(), q=encodeURIComponent(s.t+" "+a0);
+  const k=await fetch(`https://itunes.apple.com/search?term=${q}&entity=song&limit=8&country=es`).then(r=>r.json());
+  const t=(k.results||[]).find(z=>z.previewUrl&&(z.artistName||"").toLowerCase().includes(a0.toLowerCase())&&(z.trackName||"").toLowerCase().includes(s.t.toLowerCase().slice(0,8)))
+        ||(k.results||[]).find(z=>z.previewUrl&&(z.artistName||"").toLowerCase().includes(a0.toLowerCase()));
+  if(t) PREV[s.id]={url:t.previewUrl,art:(t.artworkUrl100||"").replace("100x100bb","600x600bb")}; }catch(e){} }
+/* Las canciones con id de iTunes se piden de una vez; las demás (y las que no respondan) se buscan por título y artista, solo las que hacen falta */
+async function previews(need){
+  if(!PREV0) PREV0=(async()=>{ const out={}; try{ const ids=[...new Set(allTracks().map(s=>s.id).filter(i=>typeof i==="number"))].join(",");
     const r=await fetch(`https://itunes.apple.com/lookup?id=${ids}&country=es`).then(r=>r.json());
-    PREV={}; (r.results||[]).forEach(t=>{ if(t.previewUrl) PREV[t.trackId]={url:t.previewUrl,art:(t.artworkUrl100||"").replace("100x100bb","600x600bb")}; });
-    // Si algún id no responde (catálogo cambiado), se busca por título y artista y se guarda con el mismo id
-    const miss=Object.values(SONGS).filter(s=>!PREV[s.id]);
-    await Promise.all(miss.map(async s=>{ try{ const q=encodeURIComponent(s.t+" "+s.a.split(/,|&/)[0].trim());
-      const k=await fetch(`https://itunes.apple.com/search?term=${q}&entity=song&limit=5&country=es`).then(r=>r.json());
-      const a0=s.a.split(/,|&/)[0].trim().toLowerCase(), t=(k.results||[]).find(z=>z.previewUrl&&(z.artistName||"").toLowerCase().includes(a0));
-      if(t) PREV[s.id]={url:t.previewUrl,art:(t.artworkUrl100||"").replace("100x100bb","600x600bb")}; }catch(e){} }));
-  }catch(e){ PREV={}; }
+    (r.results||[]).forEach(t=>{ if(t.previewUrl) out[t.trackId]={url:t.previewUrl,art:(t.artworkUrl100||"").replace("100x100bb","600x600bb")}; }); }catch(e){} return out; })();
+  PREV=await PREV0;
+  await Promise.all((need||[]).filter(s=>s&&!PREV[s.id]).map(s=>SRCH[s.id]||(SRCH[s.id]=searchOne(s))));
   return PREV;
 }
 /* Un solo reproductor para todo el recap: es lo que mejor funciona en iPhone (Safari solo deja sonar
@@ -625,7 +682,7 @@ async function openRecap(id){
   fitText(el); try{ document.fonts&&document.fonts.ready.then(()=>RC&&RC.el===el&&fitText(el)); }catch(e){}
   RC={el,id,data,i:-1,t0:0,left:0,timer:null,paused:false};
   try{ if(window.RecapIntroVideo&&!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)){ RC.vid=RecapIntroVideo("img/intro/intro.mp4?v=4"); RC.vid.attach(el); } }catch(e){ RC.vid=null; }
-  previews().then(pv=>{ const s=pv[data.song.id]; if(!RC||RC.id!==id) return; const art=el.querySelector(".rc-art"); if(art&&s&&s.art) art.src=s.art;
+  previews(needFor(data)).then(pv=>{ const s=pv[data.song.id]; if(!RC||RC.id!==id) return; const art=el.querySelector(".rc-art"); if(art&&s&&s.art) art.src=s.art;
     fillArt(el); prefetch(data.list.map(z=>z.track)); if(RC.i>=0&&!curTrack) go(RC.i); });
   el.addEventListener("click",onClick); el.addEventListener("pointerdown",onDown); el.addEventListener("pointerup",onUp); el.addEventListener("pointercancel",onUp);
   document.addEventListener("keydown",onKey);
@@ -747,7 +804,7 @@ function maybeAuto(){
   if(want||(today()>=RECAP_FROM&&!seen)){ if(available()) openRecap(); }
   return true;
 }
-const iv=setInterval(()=>{ if(maybeAuto()){ clearInterval(iv); if(available()) previews().then(()=>{ try{ const me=Store.myPlayer||S.me; if(P[me]) prefetch(slides(me).list.map(z=>z.track).slice(0,4)); }catch(e){} }); } },800);
+const iv=setInterval(()=>{ if(maybeAuto()){ clearInterval(iv); if(available()){ try{ const me=Store.myPlayer||S.me; if(P[me]){ const d=slides(me); previews(needFor(d)).then(()=>prefetch(d.list.map(z=>z.track).slice(0,4))); } }catch(e){} } } },800);
 window.addEventListener("hashchange",()=>{
   if(location.hash==="#recap-preview"){ try{ localStorage.setItem("am_recap_preview","1"); }catch(e){} }
   if(location.hash.startsWith("#recap")&&ready()&&available()) openRecap(); });
