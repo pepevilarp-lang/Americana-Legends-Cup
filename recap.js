@@ -624,6 +624,7 @@ async function openRecap(id){
   document.body.appendChild(el); document.body.classList.add("rc-on");
   fitText(el); try{ document.fonts&&document.fonts.ready.then(()=>RC&&RC.el===el&&fitText(el)); }catch(e){}
   RC={el,id,data,i:-1,t0:0,left:0,timer:null,paused:false};
+  try{ if(window.RecapIntroVideo&&!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches)){ RC.vid=RecapIntroVideo("img/intro/intro.mp4?v=2"); RC.vid.attach(el); } }catch(e){ RC.vid=null; }
   previews().then(pv=>{ const s=pv[data.song.id]; if(!RC||RC.id!==id) return; const art=el.querySelector(".rc-art"); if(art&&s&&s.art) art.src=s.art;
     fillArt(el); prefetch(data.list.map(z=>z.track)); if(RC.i>=0&&!curTrack) go(RC.i); });
   el.addEventListener("click",onClick); el.addEventListener("pointerdown",onDown); el.addEventListener("pointerup",onUp); el.addEventListener("pointercancel",onUp);
@@ -662,6 +663,10 @@ async function startIntro(){
   const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
   if(!window.RecapIntro||reduce){ go(0); return; }
   RC.intro=true;
+  // 1) el vídeo real; si no puede reproducirse, la intro dibujada
+  if(RC.vid){ const r=await RC.vid.play({muted,body:BODY(id),name:P[id].first,color:P[id].color});
+    if(!RC||RC.el!==el) return;
+    if(r!=="fail"){ RC.intro=false; go(0); return; } }
   try{
     const it=await RecapIntro.create(el,{players:PLAYERS.map(p=>({id:p.id,first:p.first,color:p.color,body:BODY(p.id),head:IMG(p.id)})),me:id,name:P[id].first,muted});
     if(!RC||RC.el!==el) return;

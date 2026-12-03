@@ -456,3 +456,21 @@ body.rc-on{overflow:hidden}
 @media (max-height:740px){ #recap .rc-side{display:none} }
 #recap .rc-intro-skip{font-family:var(--sans);font-weight:800;letter-spacing:0}
 .rc-banner b{font-family:"Inter Tight",Inter,Arial,sans-serif;font-style:normal;font-weight:900;letter-spacing:-.04em;text-transform:none}
+
+/* Intro en vídeo real */
+#recap .rc-vintro{z-index:7;background:#000;visibility:hidden}
+#recap .rc-start.gone~.rc-vintro,#recap .rc-vintro.play{visibility:visible}
+#recap .rc-intro-video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#recap .rc-vend{position:absolute;inset:0;display:flex;align-items:flex-end;justify-content:center;opacity:0;pointer-events:none;transition:opacity .5s;
+  background:linear-gradient(180deg,rgba(0,0,0,.1) 30%,rgba(0,0,0,.85) 100%)}
+#recap .rc-vend.on{opacity:1}
+#recap .rc-vend-in{text-align:center;padding:0 24px calc(60px + env(safe-area-inset-bottom))}
+#recap .rc-vend img{width:min(62vw,34vh,280px);display:block;margin:0 auto -10px;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6));transform:translateY(40px);opacity:0}
+#recap .rc-vend.on img{animation:rcVendUp .8s .1s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend h2{margin:0;font:900 min(13vw,7vh,64px)/.95 "Inter Tight",Inter,Arial,sans-serif;letter-spacing:-.04em;color:#fff}
+#recap .rc-vend h2 span,#recap .rc-vend h2 em{display:block;font-style:normal;opacity:0;transform:translateY(30px)}
+#recap .rc-vend h2 em{color:var(--c);font-size:.62em;margin-top:6px}
+#recap .rc-vend.on h2 span{animation:rcVendUp .7s .35s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on h2 em{animation:rcVendUp .7s .55s cubic-bezier(.16,1,.3,1) forwards}
+@keyframes rcVendUp{to{opacity:1;transform:none}}
+#recap .rc-intro-wrap.gone{pointer-events:none}
