@@ -640,7 +640,7 @@ function closeRecap(silent){
 function go(i){
   if(!RC) return; const n=RC.data.list.length; i=Math.max(0,Math.min(n-1,i));
   const prev=RC.i; RC.i=i; clearTimeout(RC.timer);
-  const tp=RC.tap||{x:innerWidth*.8,y:innerHeight*.5}; RC.tap=null;
+  const tp=RC.tap||{x:RC.el.clientWidth*.8,y:RC.el.clientHeight*.5}; RC.tap=null;
   RC.el.style.setProperty("--tx",tp.x+"px"); RC.el.style.setProperty("--ty",tp.y+"px");
   RC.el.classList.toggle("back",i<prev);
   RC.el.querySelectorAll(".rc-s").forEach((s,k)=>{ s.classList.toggle("on",k===i); s.classList.toggle("past",k<i); s.classList.toggle("out",k===prev&&k!==i); });
@@ -689,7 +689,7 @@ function onClick(e){
   if(RC.i<0||RC.intro) return;
   if(Date.now()-downAt>350&&downAt) { downAt=0; return; }   // mantener pulsado = pausa, no avanza
   downAt=0;
-  RC.tap={x:e.clientX,y:e.clientY}; const x=e.clientX/window.innerWidth; go(RC.i+(x<.3?-1:1));
+  const bx=RC.el.getBoundingClientRect(); RC.tap={x:e.clientX-bx.left,y:e.clientY-bx.top}; const x=(e.clientX-bx.left)/bx.width; go(RC.i+(x<.3?-1:1));
 }
 function onKey(e){ if(!RC) return; if(e.key==="Escape") closeRecap(); else if(e.key==="ArrowRight") go(RC.i+1); else if(e.key==="ArrowLeft") go(RC.i-1); }
 
