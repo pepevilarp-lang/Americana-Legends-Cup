@@ -309,42 +309,42 @@ function leagueStats(){
    en un mismo recap no se repite ninguna etiqueta, así que nunca salen dos de Renfe, dos de Wimbledon, etc.
    Cuando varias encajan, gana la de más peso; a igualdad, cada jugador recibe una distinta. */
 const vs=m=>`${P[m.a].first}–${P[m.b].first}`;
-const J_=(when,score,tag,text)=>when?{score,tag,text}:null;
+const J_=(when,score,tag,text)=>{ if(!when) return null; try{ return {score,tag,text:typeof text==="function"?text():text}; }catch(e){ return null; } };
 const jokesLiga = {
   plazos: L=>{ const pct=L.played?Math.round(100*L.onTime/L.played):100; return [
-    J_(L.played&&pct<50,90,"ryanair",`${L.onTime} de ${L.played} partidos jugados en su jornada. Si esto fuera Ryanair, cada vez que se juega uno a tiempo sonaría la trompetita.`),
-    J_(L.worst&&L.worst.d>=25,80,"tarde",`${vs(L.worst.m)} se jugó ${L.worst.d} días tarde. Para entonces, alguno ya ni se acordaba de cómo se cogía la raqueta.`),
-    J_(L.oldest&&L.oldest.d>=30,70,"campnou",`${vs(L.oldest.m)} lleva ${L.oldest.d} días fuera de plazo. Como las obras del Camp Nou: siempre está a punto de acabarse.`),
-    J_(true,1,"base",`Aplazar también es parte del juego. Con honor.`),
+    J_(L.played&&pct<50,90,"ryanair",()=>`${L.onTime} de ${L.played} partidos jugados en su jornada. Si esto fuera Ryanair, cada vez que se juega uno a tiempo sonaría la trompetita.`),
+    J_(L.worst&&L.worst.d>=25,80,"tarde",()=>`${vs(L.worst.m)} se jugó ${L.worst.d} días tarde. Para entonces, alguno ya ni se acordaba de cómo se cogía la raqueta.`),
+    J_(L.oldest&&L.oldest.d>=30,70,"campnou",()=>`${vs(L.oldest.m)} lleva ${L.oldest.d} días fuera de plazo. Como las obras del Camp Nou: siempre está a punto de acabarse.`),
+    J_(true,1,"base",()=>`Aplazar también es parte del juego. Con honor.`),
   ]; },
   honores: L=>[
-    J_(L.mostFixed&&!L.mostFixed.played,95,"chiringuito",`${vs(L.mostFixed.m)}: ${L.mostFixed.n} fechas fijadas y 0 partidos. Tiene más amagos que un fichaje de verano en El Chiringuito.`),
-    J_(L.mostFixed&&L.mostFixed.played,85,"boda",`${vs(L.mostFixed.m)} necesitó ${L.mostFixed.n} fechas para jugarse. Hay bodas que se organizan con menos llamadas.`),
-    J_(L.longest&&L.longest.g>=20,60,"sobremesa",`${L.longest.g} juegos entre ${vs(L.longest.m)}. Dio tiempo a pedir, comer y alargar la sobremesa.`),
-    J_(L.wo>=2,55,"sofa",`${L.wo} partidos ganados por WO. La victoria más cómoda desde que se inventó el sofá.`),
-    J_(true,1,"base",`Con todo el honor del mundo: aquí aplazar es casi disciplina olímpica.`),
+    J_(L.mostFixed&&!L.mostFixed.played,95,"chiringuito",()=>`${vs(L.mostFixed.m)}: ${L.mostFixed.n} fechas fijadas y 0 partidos. Tiene más amagos que un fichaje de verano en El Chiringuito.`),
+    J_(L.mostFixed&&L.mostFixed.played,85,"boda",()=>`${vs(L.mostFixed.m)} necesitó ${L.mostFixed.n} fechas para jugarse. Hay bodas que se organizan con menos llamadas.`),
+    J_(L.longest&&L.longest.g>=20,60,"sobremesa",()=>`${L.longest.g} juegos entre ${vs(L.longest.m)}. Dio tiempo a pedir, comer y alargar la sobremesa.`),
+    J_(L.wo>=2,55,"sofa",()=>`${L.wo} partidos ganados por WO. La victoria más cómoda desde que se inventó el sofá.`),
+    J_(true,1,"base",()=>`Con todo el honor del mundo: aquí aplazar es casi disciplina olímpica.`),
   ],
   fuera: L=>{ const g=L.X.github||{}; return [
-    J_(L.excuse,95,"viento",`Según vuestras encuestas, «${(L.excuse||{}).k?.toLowerCase()}» aparece en ${(L.excuse||{}).l} derrotas. En esta liga el viento gana más que media tabla.`),
-    J_(g.commits&&L.played&&g.commits/L.played>=4,80,"app",`La app se ha actualizado ${g.commits} veces y se han jugado ${L.played} partidos. Aquí se programa más de lo que se juega.`),
-    J_(L.votes>0&&L.votes<=10,60,"eurovision",`${L.votes} votos MVP en toda la ida. Ni a Eurovisión le hacemos tan poco caso.`),
-    J_(L.predLast&&L.preds>=20&&dayDiff(L.predLast,today())>=21,50,"whatsapp",`${L.preds} pronósticos y, desde el ${fmtDia(L.predLast||today())}, silencio. Como el grupo de WhatsApp al día siguiente de la cena.`),
-    J_(true,1,"base",`Lo que pasa fuera de la pista también cuenta.`),
+    J_(L.excuse,95,"viento",()=>`Según vuestras encuestas, «${(L.excuse||{}).k?.toLowerCase()}» aparece en ${(L.excuse||{}).l} derrotas. En esta liga el viento gana más que media tabla.`),
+    J_(g.commits&&L.played&&g.commits/L.played>=4,80,"app",()=>`La app se ha actualizado ${g.commits} veces y se han jugado ${L.played} partidos. Aquí se programa más de lo que se juega.`),
+    J_(L.votes>0&&L.votes<=10,60,"eurovision",()=>`${L.votes} votos MVP en toda la ida. Ni a Eurovisión le hacemos tan poco caso.`),
+    J_(L.predLast&&L.preds>=20&&dayDiff(L.predLast,today())>=21,50,"whatsapp",()=>`${L.preds} pronósticos y, desde el ${fmtDia(L.predLast||today())}, silencio. Como el grupo de WhatsApp al día siguiente de la cena.`),
+    J_(true,1,"base",()=>`Lo que pasa fuera de la pista también cuenta.`),
   ]; },
 };
 /* Frase de entrada de cada jugador: quién es esta temporada (sin broma, para presentar) */
 function tagline(x,L){ const R=x.R, id=x.id;
   const c=[
-    J_(R.pj>=2&&R.pos===1,90,"t",`Líder de la ida. Que tiemble la tabla.`),
-    J_(R.pj>=2&&R.jc<=R.pj*3,85,"t",`${R.pj} partidos y ${R.jc} juegos cedidos. Ni Nadal en la Chatrier.`),
-    J_(!R.pj,80,"t",`La primera vuelta, en modo avión.`),
-    J_(L.lateKing&&L.lateKing[0]===id,75,"t",`El rey del «esta semana no me va».`),
-    J_(R.pj&&R.pg===0,60,"t",`Una ida para olvidar. Por eso vamos a recordarla.`),
-    J_(x.votes>=2&&x.votes===x.maxVotes,50,"t",`El favorito de la grada. Los votos no mienten.`),
-    J_(x.isOracle,48,"t",`El oráculo de la liga: el que más acierta quién gana.`),
-    J_(x.stb>=1&&x.stb===x.maxStb,45,"t",`Si hay super tie-break, ahí estás. El corazón de la liga, a 10 puntos.`),
-    J_(R.pj&&R.pos>=2&&R.pos<=3,35,"t",`En la pomada, a la caza del líder.`),
-    J_(R.pj&&R.pp>R.pg,30,"t",`Una ida cuesta arriba. Las mejores remontadas empiezan así.`),
+    J_(R.pj>=2&&R.pos===1,90,"t",()=>`Líder de la ida. Que tiemble la tabla.`),
+    J_(R.pj>=2&&R.jc<=R.pj*3,85,"t",()=>`${R.pj} partidos y ${R.jc} juegos cedidos. Ni Nadal en la Chatrier.`),
+    J_(!R.pj,80,"t",()=>`La primera vuelta, en modo avión.`),
+    J_(L.lateKing&&L.lateKing[0]===id,75,"t",()=>`El rey del «esta semana no me va».`),
+    J_(R.pj&&R.pg===0,60,"t",()=>`Una ida para olvidar. Por eso vamos a recordarla.`),
+    J_(x.votes>=2&&x.votes===x.maxVotes,50,"t",()=>`El favorito de la grada. Los votos no mienten.`),
+    J_(x.isOracle,48,"t",()=>`El oráculo de la liga: el que más acierta quién gana.`),
+    J_(x.stb>=1&&x.stb===x.maxStb,45,"t",()=>`Si hay super tie-break, ahí estás. El corazón de la liga, a 10 puntos.`),
+    J_(R.pj&&R.pos>=2&&R.pos<=3,35,"t",()=>`En la pomada, a la caza del líder.`),
+    J_(R.pj&&R.pp>R.pg,30,"t",()=>`Una ida cuesta arriba. Las mejores remontadas empiezan así.`),
     J_(true,10,"t",R.pos<=4?`Zona noble de la tabla. Veamos cómo llegaste.`:`Una ida con mucha vuelta por delante.`),
   ];
   return pickJoke(c,new Set(),x.id); }
@@ -353,56 +353,56 @@ function jokesYo(k,x,L){ const R=x.R, late=x.late, op=m=>P[m.a===x.id?m.b:m.a].f
   const few=R.pj<=Math.max(1,x.maxPj-3), lossy=R.pj&&R.pp>R.pg;
   const maxLate=x.maxLate||0, topLate=late>=3&&late===maxLate, hadPaliza=R.res.some(m=>isPaliza(m,x.id));
   if(k==="nums") return [
-    J_(topLate,85,"renfe",`Has aplazado tantos partidos que ya no sabemos si juegas al tenis o trabajas en Renfe.`),
-    J_(topLate,85,"netflix",`Tienes más partidos a medias que series empezadas en Netflix.`),
-    J_(topLate,85,"opositor",`Aplazas más que un opositor que empieza a estudiar «el lunes».`),
-    J_(late>=2&&!topLate,50,"cena",`Cuadrar un partido contigo es como cuadrar la cena de antiguos alumnos: todos dicen que sí, nadie pone fecha.`),
-    J_(few,84,"hazard",`${pl(R.pj,"partido","partidos")} en toda la ida. Has jugado menos que Hazard en el Madrid.`),
-    J_(R.pp>=1&&(sv.noRefleja||0)>=1,88,"pedrerol",`Pierdes un partido y ya tienes más explicaciones que Pedrerol un lunes.`),
-    J_(R.pp>=1&&sv.derecha,87,"derecha",`Tu derecha tiene más peligro para el público que para el rival.`),
-    J_(hadPaliza,76,"torrente",`Hubo un día en que tuviste menos elegancia que Torrente jugando en Wimbledon.`),
-    J_(R.pj&&R.pg===0,75,"relacion",`Tu relación con ganar es complicada: tú quieres, pero ella no.`),
-    J_(lossy&&R.pg>0,55,"distancia",`La victoria y tú tenéis una relación a distancia.`),
-    J_(R.pg>=3&&R.pp===0,70,"hacienda",`Invicto. A ti no te ha pillado ni Hacienda.`),
-    J_(R.pj>=2&&R.pos===1,65,"prismaticos",`Vas tan primero que el segundo te mira con prismáticos.`),
-    J_(R.pj&&R.pj===x.maxPj&&R.pj>=4,50,"ibi",`Pisas tanto la pista que el club te va a cobrar el IBI.`),
-    J_(R.pj&&R.pos===PLAYERS.length,45,"tabla",`Desde donde estás en la tabla solo se puede mirar hacia arriba. Algo es algo.`),
-    J_(R.pj&&R.pg===R.pp,40,"antena3",`Ni fu ni fa: si tu ida fuera una película, sería la de la sobremesa del domingo.`),
-    J_(x.woL>=1,78,"wo",`Perdiste por WO: la única derrota en la que no fallaste ni una bola.`),
+    J_(topLate,85,"renfe",()=>`Has aplazado tantos partidos que ya no sabemos si juegas al tenis o trabajas en Renfe.`),
+    J_(topLate,85,"netflix",()=>`Tienes más partidos a medias que series empezadas en Netflix.`),
+    J_(topLate,85,"opositor",()=>`Aplazas más que un opositor que empieza a estudiar «el lunes».`),
+    J_(late>=2&&!topLate,50,"cena",()=>`Cuadrar un partido contigo es como cuadrar la cena de antiguos alumnos: todos dicen que sí, nadie pone fecha.`),
+    J_(few,84,"hazard",()=>`${pl(R.pj,"partido","partidos")} en toda la ida. Has jugado menos que Hazard en el Madrid.`),
+    J_(R.pp>=1&&(sv.noRefleja||0)>=1,88,"pedrerol",()=>`Pierdes un partido y ya tienes más explicaciones que Pedrerol un lunes.`),
+    J_(R.pp>=1&&sv.derecha,87,"derecha",()=>`Tu derecha tiene más peligro para el público que para el rival.`),
+    J_(hadPaliza,76,"torrente",()=>`Hubo un día en que tuviste menos elegancia que Torrente jugando en Wimbledon.`),
+    J_(R.pj&&R.pg===0,75,"relacion",()=>`Tu relación con ganar es complicada: tú quieres, pero ella no.`),
+    J_(lossy&&R.pg>0,55,"distancia",()=>`La victoria y tú tenéis una relación a distancia.`),
+    J_(R.pg>=3&&R.pp===0,70,"hacienda",()=>`Invicto. A ti no te ha pillado ni Hacienda.`),
+    J_(R.pj>=2&&R.pos===1,65,"prismaticos",()=>`Vas tan primero que el segundo te mira con prismáticos.`),
+    J_(R.pj&&R.pj===x.maxPj&&R.pj>=4,50,"ibi",()=>`Pisas tanto la pista que el club te va a cobrar el IBI.`),
+    J_(R.pj&&R.pos===PLAYERS.length,45,"tabla",()=>`Desde donde estás en la tabla solo se puede mirar hacia arriba. Algo es algo.`),
+    J_(R.pj&&R.pg===R.pp,40,"antena3",()=>`Ni fu ni fa: si tu ida fuera una película, sería la de la sobremesa del domingo.`),
+    J_(x.woL>=1,78,"wo",()=>`Perdiste por WO: la única derrota en la que no fallaste ni una bola.`),
   ];
   if(k==="streak") return [
-    J_(R.bag>=2,85,"panaderia",`${R.bag} roscos. Repartes más que una panadería un domingo por la mañana.`),
-    J_(R.bag>=1&&x.easy>=2,70,"reclamaciones",`Tus rivales salen de la pista pidiendo la hoja de reclamaciones.`),
-    J_(x.easy>=2,55,"parking",`Ganas tan rápido que el parking te sale gratis.`),
-    J_(R.bagL>=1,74,"albanil",`Te han endosado un 6-0. Ese día tuviste menos toque que un albañil con guantes de boxeo.`),
-    J_(x.stb>=2,80,"ambulancia",`Tus partidos deberían incluir ambulancia y seguro médico.`),
-    J_(x.stb===1,50,"cardiologo",`Un super tie-break y tu cardiólogo ya tiene la app instalada.`),
-    J_(R.rem>=1,75,"champions",`Remontas más que el Madrid en Champions.`),
-    J_(x.tight>=2,60,"perdon",`Pierdes por tan poco que el rival debería pedirte perdón.`),
-    J_(R.best>=3,45,"gesta",`${R.best} seguidas. En esta liga, juntar tres partidos ya es una gesta logística.`),
+    J_(R.bag>=2,85,"panaderia",()=>`${R.bag} roscos. Repartes más que una panadería un domingo por la mañana.`),
+    J_(R.bag>=1&&x.easy>=2,70,"reclamaciones",()=>`Tus rivales salen de la pista pidiendo la hoja de reclamaciones.`),
+    J_(x.easy>=2,55,"parking",()=>`Ganas tan rápido que el parking te sale gratis.`),
+    J_(R.bagL>=1,74,"albanil",()=>`Te han endosado un 6-0. Ese día tuviste menos toque que un albañil con guantes de boxeo.`),
+    J_(x.stb>=2,80,"ambulancia",()=>`Tus partidos deberían incluir ambulancia y seguro médico.`),
+    J_(x.stb===1,50,"cardiologo",()=>`Un super tie-break y tu cardiólogo ya tiene la app instalada.`),
+    J_(R.rem>=1,75,"champions",()=>`Remontas más que el Madrid en Champions.`),
+    J_(x.tight>=2,60,"perdon",()=>`Pierdes por tan poco que el rival debería pedirte perdón.`),
+    J_(R.best>=3,45,"gesta",()=>`${R.best} seguidas. En esta liga, juntar tres partidos ya es una gesta logística.`),
   ];
   if(k==="match"&&x.match){ const r=result(x.match.m), m=x.match.m, won=x.match.won, paliza=!won&&isPaliza(m,x.id), o=op(m);
     return [
-      J_(paliza,85,"torrente",`Ese día tuviste menos elegancia que Torrente jugando en Wimbledon.`),
-      J_(!won&&(sv.noRefleja||0)>=1,90,"pedrerol",`Pierdes un partido y ya tienes más explicaciones que Pedrerol un lunes.`),
-      J_(!won&&sv.derecha,80,"derecha",`Tu derecha tiene más peligro para el público que para el rival.`),
-      J_(r.sets.some(z=>z.st),65,"ambulancia",`A super tie-break. Ese partido debería haber incluido ambulancia y seguro médico.`),
-      J_(won&&r.sets.every(z=>!z.st&&Math.min(z.a,z.b)<=1),80,"chatrier",`Ese día ${o} solo pudo mirar. Ni Nadal en la Chatrier.`),
-      J_(won&&x.upset&&x.upset.m.id===m.id&&x.upset.pe<.35,70,"leicester",`Nadie daba un duro por ti. Lo tuyo fue el Leicester ganando la Premier.`),
-      J_(won,30,"selfie",`${o} todavía no ha subido ninguna foto de ese partido. Por algo será.`),
-      J_(won,30,"cena2",`Ese día la cena la pagó ${o}. Y lo sabes.`),
-      J_(!won,30,"ducha",`Ese partido todavía lo repasas en la ducha.`),
+      J_(paliza,85,"torrente",()=>`Ese día tuviste menos elegancia que Torrente jugando en Wimbledon.`),
+      J_(!won&&(sv.noRefleja||0)>=1,90,"pedrerol",()=>`Pierdes un partido y ya tienes más explicaciones que Pedrerol un lunes.`),
+      J_(!won&&sv.derecha,80,"derecha",()=>`Tu derecha tiene más peligro para el público que para el rival.`),
+      J_(r.sets.some(z=>z.st),65,"ambulancia",()=>`A super tie-break. Ese partido debería haber incluido ambulancia y seguro médico.`),
+      J_(won&&r.sets.every(z=>!z.st&&Math.min(z.a,z.b)<=1),80,"chatrier",()=>`Ese día ${o} solo pudo mirar. Ni Nadal en la Chatrier.`),
+      J_(won&&x.upset&&x.upset.m.id===m.id&&x.upset.pe<.35,70,"leicester",()=>`Nadie daba un duro por ti. Lo tuyo fue el Leicester ganando la Premier.`),
+      J_(won,30,"selfie",()=>`${o} todavía no ha subido ninguna foto de ese partido. Por algo será.`),
+      J_(won,30,"cena2",()=>`Ese día la cena la pagó ${o}. Y lo sabes.`),
+      J_(!won,30,"ducha",()=>`Ese partido todavía lo repasas en la ducha.`),
     ]; }
   if(k==="rivals") return [
-    J_(x.nemesis,60,"pesadilla",`Contra ${x.nemesis?P[x.nemesis].first:""} juegas como en las pesadillas: corres, pero no avanzas.`),
-    J_(x.nemesis,60,"jefe",`${x.nemesis?P[x.nemesis].first:""} es tu jefe final: cada vez que te lo cruzas, pierdes una vida.`),
-    J_(x.nemesis,60,"examen",`Contra ${x.nemesis?P[x.nemesis].first:""} vas como a un examen de recuperación: sabes que vas a sufrir.`),
-    J_(x.fetiche&&!x.nemesis,55,"bolsillo",`A ${x.fetiche?P[x.fetiche].first:""} ya le podrías cobrar alquiler: vive en tu bolsillo.`),
-    J_(x.fetiche&&!x.nemesis,55,"cliente",`${x.fetiche?P[x.fetiche].first:""} ya es cliente fijo: viene, paga y se va.`),
+    J_(x.nemesis,60,"pesadilla",()=>`Contra ${x.nemesis?P[x.nemesis].first:""} juegas como en las pesadillas: corres, pero no avanzas.`),
+    J_(x.nemesis,60,"jefe",()=>`${x.nemesis?P[x.nemesis].first:""} es tu jefe final: cada vez que te lo cruzas, pierdes una vida.`),
+    J_(x.nemesis,60,"examen",()=>`Contra ${x.nemesis?P[x.nemesis].first:""} vas como a un examen de recuperación: sabes que vas a sufrir.`),
+    J_(x.fetiche&&!x.nemesis,55,"bolsillo",()=>`A ${x.fetiche?P[x.fetiche].first:""} ya le podrías cobrar alquiler: vive en tu bolsillo.`),
+    J_(x.fetiche&&!x.nemesis,55,"cliente",()=>`${x.fetiche?P[x.fetiche].first:""} ya es cliente fijo: viene, paga y se va.`),
   ];
   if(k==="crowd"){ const acc=x.pred.n?x.pred.hits/x.pred.n:0; return [
-    J_(x.pred.n>=4&&acc>=.75,70,"apuestas",`Aciertas el ${Math.round(acc*100)}%. Con ese ojo, deja el tenis y monta una casa de apuestas.`),
-    J_(x.pred.n>=4&&acc<=.4,70,"moneda",`Aciertas el ${Math.round(acc*100)}%. Tirando una moneda irías mejor.`),
+    J_(x.pred.n>=4&&acc>=.75,70,"apuestas",()=>`Aciertas el ${Math.round(acc*100)}%. Con ese ojo, deja el tenis y monta una casa de apuestas.`),
+    J_(x.pred.n>=4&&acc<=.4,70,"moneda",()=>`Aciertas el ${Math.round(acc*100)}%. Tirando una moneda irías mejor.`),
   ]; }
   return [];
 }
@@ -611,8 +611,15 @@ async function openRecap(id){
   el.style.setProperty("--c",P[id].color);
   el.innerHTML=`<div class="rc-bars">${data.list.map(()=>`<i><b></b></i>`).join("")}</div>
     <button class="rc-x" data-rc-close aria-label="Cerrar">×</button><button class="rc-mute" data-rc-mute aria-label="Silenciar">${muted?"🔇":"🔊"}</button>
-    <div class="rc-stage">${data.list.map((s,i)=>`<section class="rc-s rc-k-${s.k} ${FXT[i%FXT.length]}" data-i="${i}"><div class="rc-blob a"></div><div class="rc-blob b"></div><div class="rc-shape s1"></div><div class="rc-shape s2"></div>${tickerFor(s.k,id,data.x,data.song)}<div class="rc-in">${s.h}</div></section>`).join("")}</div>
-    <div class="rc-start"><div class="rc-in"><div class="rc-kick">Americana Legends Cup · Vol. 1</div><h1 class="rc-big">La primera vuelta ya suena</h1><p class="rc-lead">${esc(P[id].first)}: cada historia tiene su canción. Sube el volumen.</p><button class="btn ball" data-rc-go>Empezar 🎧</button></div></div>`;
+    <div class="rc-stage">${data.list.map((s,i)=>`<section class="rc-s rc-k-${s.k} ${FXT[i%FXT.length]}" data-i="${i}"><div class="rc-side"><span>Lado ${i<Math.ceil(data.list.length/2)?"A":"B"}</span><span>${String(i+1).padStart(2,"0")} / ${String(data.list.length).padStart(2,"0")}</span></div><div class="rc-blob a"></div><div class="rc-blob b"></div><div class="rc-shape s1"></div><div class="rc-shape s2"></div>${tickerFor(s.k,id,data.x,data.song)}<div class="rc-in">${s.h}</div></section>`).join("")}</div>
+    <div class="rc-start"><div class="rc-in"><div class="rc-pass">
+      <div class="rc-pass-top"><span>Tarjeta de embarque</span><span>Vol. 1</span></div>
+      <h1 class="rc-big">La primera vuelta</h1>
+      <div class="rc-pass-grid"><div><small>Pasajero</small><b>${esc(P[id].first)}</b></div><div><small>Vuelo</small><b>ALC-43</b></div><div><small>Destino</small><b>Pista 43</b></div><div><small>Asiento</small><b>${String(PLAYERS.findIndex(p=>p.id===id)+1).padStart(2,"0")}A</b></div></div>
+      <div class="rc-pass-cut"></div>
+      <p class="rc-pass-note">Sube el volumen: cada historia tiene su canción.</p>
+      <button class="rc-board" data-rc-go>Embarcar ✈</button>
+      <div class="rc-pass-bar"></div></div></div></div>`;
   splitWords(el);
   document.body.appendChild(el); document.body.classList.add("rc-on");
   fitText(el); try{ document.fonts&&document.fonts.ready.then(()=>RC&&RC.el===el&&fitText(el)); }catch(e){}
@@ -649,6 +656,20 @@ function countUp(root){
     if(!to){ n.textContent="0"; return; }
     const f=t=>{ const k=Math.min(1,(t-t0)/D), e=1-Math.pow(1-k,3); n.textContent=fmtN(Math.round(to*e)); if(k<1) requestAnimationFrame(f); }; requestAnimationFrame(f); });
 }
+/* Intro: el avión, los paracaídas y la pista 43; después empiezan las historias */
+async function startIntro(){
+  const el=RC.el, id=RC.id;
+  const reduce=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(!window.RecapIntro||reduce){ go(0); return; }
+  RC.intro=true;
+  try{
+    const it=await RecapIntro.create(el,{players:PLAYERS.map(p=>({id:p.id,first:p.first,color:p.color,body:BODY(p.id),head:IMG(p.id)})),me:id,name:P[id].first,muted});
+    if(!RC||RC.el!==el) return;
+    await it.play();
+  }catch(e){}
+  if(!RC||RC.el!==el) return;
+  RC.intro=false; go(0);
+}
 let downAt=0;
 function onDown(e){ if(!RC||RC.i<0||e.target.closest("[data-nostep],a,button")) return; downAt=Date.now(); clearTimeout(RC.timer); RC.paused=true; RC.left=Math.max(0,RC.left-(Date.now()-RC.t0)); RC.el.classList.add("paused"); }
 function onUp(){ if(!RC||!RC.paused) return; RC.paused=false; RC.el.classList.remove("paused"); RC.t0=Date.now(); if(RC.left) RC.timer=setTimeout(()=>go(RC.i+1),RC.left); }
@@ -657,10 +678,10 @@ function onClick(e){
   unlockAudio();   // cada toque asegura que el audio está activado (iPhone)
   if(t.closest("[data-rc-close]")){ closeRecap(); return; }
   if(t.closest("[data-rc-mute]")){ setMuted(!muted); t.closest("[data-rc-mute]").textContent=muted?"🔇":"🔊"; return; }
-  if(t.closest("[data-rc-go]")){ unlockAudio(); RC.el.querySelector(".rc-start").classList.add("gone"); go(0); return; }
+  if(t.closest("[data-rc-go]")){ unlockAudio(); RC.el.querySelector(".rc-start").classList.add("gone"); startIntro(); return; }
   if(t.closest("[data-rc-share]")){ shareCard(RC.id,t.closest("[data-rc-share]")); return; }
   if(t.closest("a,[data-nostep]")){ if(t.closest(".rc-spot,a")) stopAudio(); return; }
-  if(RC.i<0) return;
+  if(RC.i<0||RC.intro) return;
   if(Date.now()-downAt>350&&downAt) { downAt=0; return; }   // mantener pulsado = pausa, no avanza
   downAt=0;
   RC.tap={x:e.clientX,y:e.clientY}; const x=e.clientX/window.innerWidth; go(RC.i+(x<.3?-1:1));
