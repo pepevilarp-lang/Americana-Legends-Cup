@@ -62,7 +62,7 @@ function drawPlane(g,L,t,opt={}){
   g.fillStyle=opt.door?"#1B1410":"#D9C9A8"; rr(g,u(.3),u(-.044),u(.05),u(.09),u(.01)); g.fill();
   g.strokeStyle="rgba(60,40,20,.5)"; g.lineWidth=Math.max(1,u(.003)); g.stroke();
   // matrícula
-  g.fillStyle=PAL.ox; g.font=`700 ${u(.03)}px "Space Mono",monospace`; g.fillText("ALC-43",u(.1),u(.004));
+  g.fillStyle=PAL.ox; g.font=`700 ${u(.03)}px "Inter Tight",Inter,Arial,sans-serif`; g.fillText("ALC-43",u(.1),u(.004));
   // ala y motor
   g.fillStyle="#C9B896"; g.beginPath(); g.ellipse(u(.56),u(.042),u(.2),u(.022),-.03,0,7); g.fill();
   g.fillStyle="#9E8E6E"; g.beginPath(); g.ellipse(u(.62),u(.05),u(.08),u(.034),0,0,7); g.fill();
@@ -106,7 +106,7 @@ function drawJumper(g,p,x,y,s,open,sway,landed,collapse){
     g.restore();
     g.strokeStyle="rgba(20,18,16,.35)"; g.lineWidth=Math.max(.6,s*.01); g.stroke();
     // inicial en la vela
-    if(cw>40){ g.fillStyle=PAL.ink; g.font=`italic 400 ${cw*.22}px "Instrument Serif",Georgia,serif`; g.textAlign="center"; g.fillText(p.first[0],0,cy-ch*.42); }
+    if(cw>40){ g.fillStyle=PAL.ink; g.font=`italic 800 ${cw*.22}px "Inter Tight",Inter,Arial,sans-serif`; g.textAlign="center"; g.fillText(p.first[0],0,cy-ch*.42); }
     g.restore();
   }
   // piernas (el recorte es de cintura para arriba)
@@ -194,9 +194,9 @@ function Intro(host,opt){
     g.strokeStyle="rgba(243,232,210,.15)"; g.lineWidth=1; for(let x=f1.x;x<f2.x;x+=4){ g.beginPath(); g.moveTo(x,f1.y-fh); g.lineTo(x+fh*.3,f1.y); g.stroke(); }
     const sp=proj(-HL+1,Z0+ZW+3), sw=sp.k*7, sh=sp.k*2.2;
     g.fillStyle=PAL.cream; g.fillRect(sp.x,sp.y-fh*.95,sw,sh); g.strokeStyle=PAL.ox; g.lineWidth=2; g.strokeRect(sp.x+2,sp.y-fh*.95+2,sw-4,sh-4);
-    g.fillStyle=PAL.ox; g.font=`700 ${sh*.42}px "Space Mono",monospace`; g.textAlign="left"; g.fillText("PISTA 43",sp.x+sh*.25,sp.y-fh*.95+sh*.62);
+    g.fillStyle=PAL.ox; g.font=`700 ${sh*.42}px "Inter Tight",Inter,Arial,sans-serif`; g.textAlign="left"; g.fillText("PISTA 43",sp.x+sh*.25,sp.y-fh*.95+sh*.62);
     const sp2=proj(HL-9,Z0+ZW+3);
-    g.fillStyle=PAL.ox; g.fillRect(sp2.x,sp2.y-fh*.95,sp.k*9,sh); g.fillStyle=PAL.cream; g.font=`italic 400 ${sh*.55}px "Instrument Serif",Georgia,serif`; g.fillText("Real Club de Polo",sp2.x+sh*.3,sp2.y-fh*.95+sh*.7);
+    g.fillStyle=PAL.ox; g.fillRect(sp2.x,sp2.y-fh*.95,sp.k*9,sh); g.fillStyle=PAL.cream; g.font=`italic 800 ${sh*.55}px "Inter Tight",Inter,Arial,sans-serif`; g.fillText("Real Club de Polo",sp2.x+sh*.3,sp2.y-fh*.95+sh*.7);
     // la pista 43
     court(0,Z0,true,1);
     // seto en primer plano, desenfocado (profundidad de campo)
@@ -231,7 +231,7 @@ function Intro(host,opt){
     g.fillStyle="rgba(20,18,16,.25)"; poly([{x:n1.x,y:n1.y-nh},{x:n2.x,y:n2.y-n2.k},n2,n1]);
     if(hero){ // 43 pintado en el fondo de la pista
       const c=q(-HL+3.2,Zn+ZW/2); g.save(); g.translate(c.x,c.y); g.scale(1,.45); g.fillStyle="rgba(250,244,230,.85)";
-      g.font=`italic 400 ${c.k*4.2}px "Instrument Serif",Georgia,serif`; g.textAlign="center"; g.fillText("43",0,c.k*1.4); g.restore(); }
+      g.font=`italic 800 ${c.k*4.2}px "Inter Tight",Inter,Arial,sans-serif`; g.textAlign="center"; g.fillText("43",0,c.k*1.4); g.restore(); }
     g.globalAlpha=1;
   }
   function poly(pts,fill){ g.beginPath(); pts.forEach((p,i)=>i?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y)); g.closePath(); if(fill){ g.fillStyle=fill; } g.fill(); }
@@ -305,7 +305,7 @@ function Intro(host,opt){
     // etiqueta con el nombre bajo cada uno cuando ya están en la pista
     if(t>7.6){ const a=seg(t,7.6,8.1); P.forEach((pl,i)=>{ if(i!==meI) return; const j=jumperB(i,t); if(!j.landed) return; const p=proj(j.X,j.Z);
       const me=i===meI, fs=me?p.k*.75:p.k*.55; g.globalAlpha=a*(t>8.55&&!me?1-ease(seg(t,8.55,9.2)):1);
-      g.font=`700 ${fs}px "Space Mono",monospace`; g.textAlign="center"; const w=g.measureText(pl.first.toUpperCase()).width+fs;
+      g.font=`700 ${fs}px "Inter Tight",Inter,Arial,sans-serif`; g.textAlign="center"; const w=g.measureText(pl.first.toUpperCase()).width+fs;
       g.fillStyle=me?PAL.mustard:PAL.cream; rr(g,p.x-w/2,p.y+p.k*.35,w,fs*1.5,fs*.3); g.fill();
       g.fillStyle=PAL.ink; g.fillText(pl.first.toUpperCase(),p.x,p.y+p.k*.35+fs*1.08); g.globalAlpha=1; }); }
   }
@@ -321,7 +321,7 @@ function Intro(host,opt){
     g.fillStyle=vg; g.fillRect(0,0,W,H);
     // rótulos
     const cap=(txt,a,b,y)=>{ const k=seg(t,a,a+.35)*(1-seg(t,b-.3,b)); if(k<=0) return; g.globalAlpha=k;
-      g.font=`700 ${Math.min(W*.034,15)}px "Space Mono",monospace`; g.textAlign="center"; const w=g.measureText(txt).width+26;
+      g.font=`700 ${Math.min(W*.034,15)}px "Inter Tight",Inter,Arial,sans-serif`; g.textAlign="center"; const w=g.measureText(txt).width+26;
       g.fillStyle="rgba(20,18,16,.72)"; rr(g,W/2-w/2,y,w,30,4); g.fill(); g.fillStyle=PAL.cream; g.fillText(txt,W/2,y+20); g.globalAlpha=1; };
     const by=H-96-(opt.safe||0);
     cap("VUELO ALC-43 · DESTINO: PISTA 43",.25,1.7,by);
@@ -332,14 +332,14 @@ function Intro(host,opt){
     const st=seg(t,7.25,7.7), stOut=1-seg(t,8.4,8.8);
     if(st>0&&stOut>0){ g.save(); g.globalAlpha=stOut; g.translate(W/2,H*.2); g.rotate(-.06); const sc=lerp(2.4,1,easeOut(st)); g.scale(sc,sc);
       const w=Math.min(W*.78,340), h=w*.34; g.fillStyle=PAL.cream; rr(g,-w/2,-h/2,w,h,8); g.fill(); g.strokeStyle=PAL.ox; g.lineWidth=3; rr(g,-w/2+6,-h/2+6,w-12,h-12,5); g.stroke();
-      g.fillStyle=PAL.ox; g.textAlign="center"; g.font=`italic 400 ${h*.62}px "Instrument Serif",Georgia,serif`; g.fillText("Pista 43",0,h*.2);
+      g.fillStyle=PAL.ox; g.textAlign="center"; g.font=`italic 800 ${h*.62}px "Inter Tight",Inter,Arial,sans-serif`; g.fillText("Pista 43",0,h*.2);
       g.restore(); }
     // titular final
     const hk=seg(t,8.85,9.45);
     if(hk>0){ const bg=g.createLinearGradient(0,0,0,H*.45); bg.addColorStop(0,`rgba(20,18,16,${.75*hk})`); bg.addColorStop(1,"rgba(20,18,16,0)"); g.fillStyle=bg; g.fillRect(0,0,W,H*.45);
       g.save(); g.globalAlpha=hk; g.textAlign="center"; g.fillStyle=PAL.cream; g.shadowColor="rgba(0,0,0,.45)"; g.shadowBlur=18;
-      let fs=Math.min(W*.13,64); g.font=`italic 400 ${fs}px "Instrument Serif",Georgia,serif`;
-      while(g.measureText("tu ida empieza aquí").width>W*.88&&fs>20){ fs-=2; g.font=`italic 400 ${fs}px "Instrument Serif",Georgia,serif`; }
+      let fs=Math.min(W*.13,64); g.font=`italic 800 ${fs}px "Inter Tight",Inter,Arial,sans-serif`;
+      while(g.measureText("tu ida empieza aquí").width>W*.88&&fs>20){ fs-=2; g.font=`italic 800 ${fs}px "Inter Tight",Inter,Arial,sans-serif`; }
       g.fillText(`${opt.name},`,W/2,H*.16+ (1-hk)*20); g.fillStyle=PAL.mustard; g.fillText("tu ida empieza aquí",W/2,H*.16+fs*1.02+(1-hk)*20); g.restore(); }
     // grano
     g.globalAlpha=.9; const gp=g.createPattern(S.grain,"repeat"); g.save(); g.translate((t*997)%160,(t*613)%160); g.fillStyle=gp; g.fillRect(-160,-160,W+320,H+320); g.restore(); g.globalAlpha=1;
@@ -394,7 +394,7 @@ window.RecapIntro={
   DUR,
   async create(host,opt){
     const players=await Promise.all(opt.players.map(async p=>({...p,img:await load(p.body)||await load(p.head)})));
-    try{ await Promise.race([Promise.all([document.fonts.load('italic 400 40px "Instrument Serif"'),document.fonts.load('700 14px "Space Mono"')]),new Promise(r=>setTimeout(r,1200))]); }catch(e){}
+    try{ await Promise.race([Promise.all([document.fonts.load('italic 800 40px "Inter Tight"'),document.fonts.load('700 14px "Inter Tight"')]),new Promise(r=>setTimeout(r,1200))]); }catch(e){}
     return Intro(host,{...opt,players});
   }
 };
