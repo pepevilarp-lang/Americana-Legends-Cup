@@ -413,11 +413,17 @@ function VideoIntro(src){
       // si en 6 s no ha arrancado (mala red), se pasa a la intro dibujada
       failT=setTimeout(()=>{ if(v.currentTime<.2) finish("fail"); },6000);
       v.addEventListener("error",()=>finish("fail"));
-      v.addEventListener("ended",()=>{
+      // Final sin cortes: 2,5 s antes de acabar el vídeo la imagen se acerca y se oscurece poco a poco,
+      // baja el sonido y van entrando la foto, el texto y el botón sobre los últimos segundos del plano
+      let shown=false;
+      const showEnd=()=>{ if(shown||over) return; shown=true;
         end.innerHTML=`<div class="rc-vend-in"><img src="${opt.body}" alt=""><small>Americana Legends Cup · Vol. 1</small><h2><span>${opt.name},</span><em>tu Wrapped de la ida ya está aquí</em></h2><button class="rc-vgo" data-nostep>Ver mi Wrapped ▶</button></div>`;
-        end.style.setProperty("--c",opt.color||"#E3FF3B"); end.classList.add("on"); skip.style.display="none";
-        end.querySelector(".rc-vgo").addEventListener("click",e=>{ e.stopPropagation(); finish("ok"); });
-      });
+        end.style.setProperty("--c",opt.color||"#E3FF3B"); wrap.classList.add("ending"); requestAnimationFrame(()=>end.classList.add("on"));
+        skip.classList.add("hide");
+        const v0=v.volume, t0=performance.now(); const fade=n=>{ const k=Math.min(1,(n-t0)/2200); try{ v.volume=Math.max(.2,v0*(1-k*.8)); }catch(e){} if(k<1&&!over) requestAnimationFrame(fade); }; requestAnimationFrame(fade);
+        end.querySelector(".rc-vgo").addEventListener("click",e=>{ e.stopPropagation(); finish("ok"); }); };
+      v.addEventListener("timeupdate",()=>{ if(v.duration&&v.currentTime>=v.duration-2.5) showEnd(); });
+      v.addEventListener("ended",showEnd);
       return p;
     }
   };

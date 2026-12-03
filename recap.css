@@ -481,7 +481,7 @@ body.rc-on{overflow:hidden}
 #recap .rc-vgo{display:block;width:min(100%,340px);height:60px;margin:22px auto 0;border:0;border-radius:999px;background:#E3FF3B;color:#06173F;cursor:pointer;
   font:900 19px "Inter Tight",Inter,Arial,sans-serif;letter-spacing:-.01em;opacity:0;transform:translateY(24px);box-shadow:0 0 0 0 rgba(227,255,59,.6)}
 #recap .rc-vend.on .rc-vgo{animation:rcVendUp .6s .8s cubic-bezier(.16,1,.3,1) forwards,rcCall6 1.8s 1.6s ease-out infinite}
-#recap .rc-vend h2 em{color:#fff;letter-spacing:-.02em;font-weight:800;opacity:.95}
+#recap .rc-vend h2 em{color:#fff;letter-spacing:-.02em;font-weight:800}
 
 /* ====================================================================
    Ordenador y tablet en horizontal: el resumen y la intro se ven en
@@ -496,3 +496,17 @@ body.rc-on{overflow:hidden}
   #recap .rc-np{left:14px;right:14px}
   #recap .rc-x,#recap .rc-mute{cursor:pointer}
 }
+
+/* Final del vídeo más fluido: acercamiento lento, oscurecido gradual y entrada escalonada */
+#recap .rc-intro-video{transform-origin:50% 40%;transition:transform 3.2s cubic-bezier(.25,.1,.25,1),filter 2.6s ease}
+#recap .rc-vintro.ending .rc-intro-video{transform:scale(1.08);filter:brightness(.7) saturate(1.1)}
+#recap .rc-vend{transition:opacity 1.6s ease;background:linear-gradient(180deg,rgba(0,0,0,0) 25%,rgba(0,0,0,.35) 55%,rgba(0,0,0,.88) 100%)}
+#recap .rc-vend.on img{animation:rcVendUp 1.1s .35s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on small{animation:rcVendUp .9s .9s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on h2 span{animation:rcVendUp .9s 1.1s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on h2 em{animation:rcVendUp .9s 1.35s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on .rc-vgo{animation:rcVendUp .8s 1.9s cubic-bezier(.16,1,.3,1) forwards,rcCall6 1.8s 2.8s ease-out infinite}
+#recap .rc-vend img{transform:translateY(60px) scale(.96);filter:drop-shadow(0 20px 40px rgba(0,0,0,.6)) blur(6px)}
+@keyframes rcVendUp{to{opacity:1;transform:none;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6)) blur(0)}}
+#recap .rc-intro-skip.hide{opacity:0;pointer-events:none;transition:opacity .6s}
+#recap .rc-intro-wrap.gone{transition:opacity .9s ease,visibility 0s .9s}
