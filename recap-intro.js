@@ -339,8 +339,8 @@ function Intro(host,opt){
     if(hk>0){ const bg=g.createLinearGradient(0,0,0,H*.45); bg.addColorStop(0,`rgba(20,18,16,${.75*hk})`); bg.addColorStop(1,"rgba(20,18,16,0)"); g.fillStyle=bg; g.fillRect(0,0,W,H*.45);
       g.save(); g.globalAlpha=hk; g.textAlign="center"; g.fillStyle=PAL.cream; g.shadowColor="rgba(0,0,0,.45)"; g.shadowBlur=18;
       let fs=Math.min(W*.13,64); g.font=`italic 800 ${fs}px "Inter Tight",Inter,Arial,sans-serif`;
-      while(g.measureText("tu ida empieza aquí").width>W*.88&&fs>20){ fs-=2; g.font=`italic 800 ${fs}px "Inter Tight",Inter,Arial,sans-serif`; }
-      g.fillText(`${opt.name},`,W/2,H*.16+ (1-hk)*20); g.fillStyle=PAL.mustard; g.fillText("tu ida empieza aquí",W/2,H*.16+fs*1.02+(1-hk)*20); g.restore(); }
+      while(g.measureText("tu Wrapped de la ida ya está aquí").width>W*.88&&fs>20){ fs-=2; g.font=`italic 800 ${fs}px "Inter Tight",Inter,Arial,sans-serif`; }
+      g.fillText(`${opt.name},`,W/2,H*.16+ (1-hk)*20); g.fillStyle=PAL.mustard; g.fillText("tu Wrapped de la ida ya está aquí",W/2,H*.16+fs*1.02+(1-hk)*20); g.restore(); }
     // grano
     g.globalAlpha=.9; const gp=g.createPattern(S.grain,"repeat"); g.save(); g.translate((t*997)%160,(t*613)%160); g.fillStyle=gp; g.fillRect(-160,-160,W+320,H+320); g.restore(); g.globalAlpha=1;
     // arañazos de película
@@ -414,9 +414,9 @@ function VideoIntro(src){
       failT=setTimeout(()=>{ if(v.currentTime<.2) finish("fail"); },6000);
       v.addEventListener("error",()=>finish("fail"));
       v.addEventListener("ended",()=>{
-        end.innerHTML=`<div class="rc-vend-in"><img src="${opt.body}" alt=""><h2><span>${opt.name},</span><em>tu ida empieza aquí</em></h2></div>`;
-        end.style.setProperty("--c",opt.color||"#E3FF3B"); end.classList.add("on");
-        setTimeout(()=>finish("ok"),2600);
+        end.innerHTML=`<div class="rc-vend-in"><img src="${opt.body}" alt=""><small>Americana Legends Cup · Vol. 1</small><h2><span>${opt.name},</span><em>tu Wrapped de la ida ya está aquí</em></h2><button class="rc-vgo" data-nostep>Ver mi Wrapped ▶</button></div>`;
+        end.style.setProperty("--c",opt.color||"#E3FF3B"); end.classList.add("on"); skip.style.display="none";
+        end.querySelector(".rc-vgo").addEventListener("click",e=>{ e.stopPropagation(); finish("ok"); });
       });
       return p;
     }
