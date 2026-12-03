@@ -389,6 +389,41 @@ function Intro(host,opt){
   };
 }
 
+/* ---------- Intro en vídeo real (escenas generadas con Google Flow y montadas) ----------
+   Se prepara al abrir el resumen para que cargue mientras está la tarjeta de embarque.
+   play() se llama dentro del toque de «Embarcar» para que suene en iPhone. */
+function VideoIntro(src){
+  const wrap=document.createElement("div"); wrap.className="rc-intro-wrap rc-vintro";
+  const v=document.createElement("video"); v.className="rc-intro-video";
+  v.setAttribute("playsinline",""); v.setAttribute("webkit-playsinline",""); v.preload="auto"; v.poster=src.replace(/intro\.mp4.*/,"poster.jpg"); v.src=src;
+  const skip=document.createElement("button"); skip.className="rc-intro-skip"; skip.setAttribute("data-nostep",""); skip.textContent="Saltar intro ›";
+  const end=document.createElement("div"); end.className="rc-vend";
+  wrap.append(v,end,skip);
+  let done=null, over=false, failT=0;
+  const finish=r=>{ if(over) return; over=true; clearTimeout(failT); try{ v.pause(); }catch(e){}
+    wrap.classList.add("gone"); setTimeout(()=>wrap.remove(),700); done&&done(r); };
+  skip.addEventListener("click",e=>{ e.stopPropagation(); finish("ok"); });
+  return {
+    el:wrap,
+    attach(host){ if(!wrap.parentNode) host.appendChild(wrap); },
+    play(opt){
+      const p=new Promise(r=>done=r);
+      v.muted=!!opt.muted;
+      const st=v.play(); if(st&&st.catch) st.catch(()=>{ v.muted=true; v.play().catch(()=>finish("fail")); });
+      // si en 6 s no ha arrancado (mala red), se pasa a la intro dibujada
+      failT=setTimeout(()=>{ if(v.currentTime<.2) finish("fail"); },6000);
+      v.addEventListener("error",()=>finish("fail"));
+      v.addEventListener("ended",()=>{
+        end.innerHTML=`<div class="rc-vend-in"><img src="${opt.body}" alt=""><h2><span>${opt.name},</span><em>tu ida empieza aquí</em></h2></div>`;
+        end.style.setProperty("--c",opt.color||"#E3FF3B"); end.classList.add("on");
+        setTimeout(()=>finish("ok"),2600);
+      });
+      return p;
+    }
+  };
+}
+window.RecapIntroVideo=VideoIntro;
+
 function load(src){ return new Promise(r=>{ const i=new Image(); i.onload=()=>r(i); i.onerror=()=>r(null); i.src=src; }); }
 window.RecapIntro={
   DUR,
