@@ -510,3 +510,24 @@ body.rc-on{overflow:hidden}
 @keyframes rcVendUp{to{opacity:1;transform:none;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6)) blur(0)}}
 #recap .rc-intro-skip.hide{opacity:0;pointer-events:none;transition:opacity .6s}
 #recap .rc-intro-wrap.gone{transition:opacity .9s ease,visibility 0s .9s}
+
+/* Final aún más suave: acercamiento continuo, fundido largo y salida encadenada hacia la primera historia */
+#recap .rc-intro-video{transition:transform 9s linear,filter 3.5s ease}
+#recap .rc-vintro.ending .rc-intro-video{transform:scale(1.16);filter:brightness(.62) saturate(1.12)}
+#recap .rc-vend{transition:opacity 2.4s cubic-bezier(.4,0,.2,1)}
+#recap .rc-vend.on img{animation:rcVendUp 1.6s .5s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on small{animation:rcVendUp 1.3s 1.3s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on h2 span{animation:rcVendUp 1.3s 1.6s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on h2 em{animation:rcVendUp 1.3s 1.95s cubic-bezier(.16,1,.3,1) forwards}
+#recap .rc-vend.on .rc-vgo{animation:rcVendUp 1.2s 2.6s cubic-bezier(.16,1,.3,1) forwards,rcCall6 2.2s 3.8s ease-out infinite}
+#recap .rc-vend small,#recap .rc-vend h2 span,#recap .rc-vend h2 em,#recap .rc-vgo{filter:blur(8px)}
+@keyframes rcVendUp{to{opacity:1;transform:none;filter:none}}
+#recap .rc-vend img{filter:blur(8px)}
+#recap .rc-vend.on img{filter:none}
+#recap .rc-vend.on img{animation-name:rcVendImg}
+@keyframes rcVendImg{from{opacity:0;transform:translateY(70px) scale(.94);filter:blur(10px)}to{opacity:1;transform:none;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6))}}
+/* salida: la tarjeta sube y se desvanece, la imagen se ilumina y se funde con la primera historia */
+#recap .rc-vintro.leaving .rc-vend-in{transition:transform .7s cubic-bezier(.4,0,.2,1),opacity .6s ease,filter .6s;transform:translateY(-30px) scale(.97);opacity:0;filter:blur(6px)}
+#recap .rc-vintro.leaving .rc-intro-video{transition:transform 1.4s cubic-bezier(.4,0,.2,1),filter 1.2s ease;transform:scale(1.32);filter:brightness(1.25) saturate(1.2) blur(10px)}
+#recap .rc-intro-wrap.rc-vintro.gone{transition:opacity 1.2s cubic-bezier(.4,0,.2,1),visibility 0s 1.2s}
+@media (prefers-reduced-motion:reduce){ #recap .rc-intro-video{transition:none} }

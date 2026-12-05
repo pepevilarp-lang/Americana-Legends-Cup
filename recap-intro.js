@@ -420,9 +420,12 @@ function VideoIntro(src){
         end.innerHTML=`<div class="rc-vend-in"><img src="${opt.body}" alt=""><small>Americana Legends Cup · Vol. 1</small><h2><span>${opt.name},</span><em>tu Wrapped de la ida ya está aquí</em></h2><button class="rc-vgo" data-nostep>Ver mi Wrapped ▶</button></div>`;
         end.style.setProperty("--c",opt.color||"#E3FF3B"); wrap.classList.add("ending"); requestAnimationFrame(()=>end.classList.add("on"));
         skip.classList.add("hide");
-        const v0=v.volume, t0=performance.now(); const fade=n=>{ const k=Math.min(1,(n-t0)/2200); try{ v.volume=Math.max(.2,v0*(1-k*.8)); }catch(e){} if(k<1&&!over) requestAnimationFrame(fade); }; requestAnimationFrame(fade);
-        end.querySelector(".rc-vgo").addEventListener("click",e=>{ e.stopPropagation(); finish("ok"); }); };
-      v.addEventListener("timeupdate",()=>{ if(v.duration&&v.currentTime>=v.duration-2.5) showEnd(); });
+        // el plano no se congela: pasa a cámara lenta y sigue acercándose mientras entra la tarjeta
+        const v0=v.volume, t0=performance.now(); const fade=n=>{ const k=Math.min(1,(n-t0)/3000);
+          try{ v.volume=Math.max(.15,v0*(1-k*.85)); v.playbackRate=Math.max(.45,1-k*.55); }catch(e){} if(k<1&&!over) requestAnimationFrame(fade); }; requestAnimationFrame(fade);
+        end.querySelector(".rc-vgo").addEventListener("click",e=>{ e.stopPropagation(); if(wrap.classList.contains("leaving")) return;
+          wrap.classList.add("leaving"); setTimeout(()=>finish("ok"),650); }); };
+      v.addEventListener("timeupdate",()=>{ if(v.duration&&v.currentTime>=v.duration-3.6) showEnd(); });
       v.addEventListener("ended",showEnd);
       return p;
     }
