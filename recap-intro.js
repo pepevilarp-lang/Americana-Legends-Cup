@@ -324,12 +324,8 @@ function Intro(host,opt){
       g.font=`700 ${Math.min(W*.034,15)}px "Inter Tight",Inter,Arial,sans-serif`; g.textAlign="center"; const w=g.measureText(txt).width+26;
       g.fillStyle="rgba(20,18,16,.72)"; rr(g,W/2-w/2,y,w,30,4); g.fill(); g.fillStyle=PAL.cream; g.fillText(txt,W/2,y+20); g.globalAlpha=1; };
     const by=H-96-(opt.safe||0);
-    cap("VUELO ALC-43 · DESTINO: PISTA 43",.25,1.7,by);
-    cap("10 A BORDO. 10 PARACAÍDAS.",1.7,2.95,by);
-    cap("MAYDAY, MAYDAY…",2.95,4.6,by);
-    cap("REAL CLUB DE POLO · BARCELONA",5.2,7.4,by);
     // gran sello «Pista 43»
-    const st=seg(t,7.25,7.7), stOut=1-seg(t,8.4,8.8);
+    const st=0, stOut=0;
     if(st>0&&stOut>0){ g.save(); g.globalAlpha=stOut; g.translate(W/2,H*.2); g.rotate(-.06); const sc=lerp(2.4,1,easeOut(st)); g.scale(sc,sc);
       const w=Math.min(W*.78,340), h=w*.34; g.fillStyle=PAL.cream; rr(g,-w/2,-h/2,w,h,8); g.fill(); g.strokeStyle=PAL.ox; g.lineWidth=3; rr(g,-w/2+6,-h/2+6,w-12,h-12,5); g.stroke();
       g.fillStyle=PAL.ox; g.textAlign="center"; g.font=`italic 800 ${h*.62}px "Inter Tight",Inter,Arial,sans-serif`; g.fillText("Pista 43",0,h*.2);
@@ -417,7 +413,7 @@ function VideoIntro(src){
       // baja el sonido y van entrando la foto, el texto y el botón sobre los últimos segundos del plano
       let shown=false;
       const showEnd=()=>{ if(shown||over) return; shown=true;
-        end.innerHTML=`<div class="rc-vend-in"><img src="${opt.body}" alt=""><small>Americana Legends Cup · Vol. 1</small><h2><span>${opt.name},</span><em>tu Wrapped de la ida ya está aquí</em></h2><button class="rc-vgo" data-nostep>Ver mi Wrapped ▶</button></div>`;
+        end.innerHTML=`<div class="rc-vend-in"><img src="${opt.body}" alt=""><h2><span>${opt.name},</span><em>tu Wrapped de la ida ya está aquí</em></h2><button class="rc-vgo" data-nostep>Ver mi Wrapped ▶</button></div>`;
         end.style.setProperty("--c",opt.color||"#E3FF3B"); wrap.classList.add("ending"); requestAnimationFrame(()=>end.classList.add("on"));
         skip.classList.add("hide");
         // el plano no se congela: pasa a cámara lenta y sigue acercándose mientras entra la tarjeta
