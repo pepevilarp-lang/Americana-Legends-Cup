@@ -149,7 +149,7 @@
 
   /* Fecha que fija la app sola: el mejor hueco común (agenda + historial), con al menos un día de margen */
   function autoPick(o) {
-    const r = suggest({ ...o, max: 1, minDay: addDays(o.today, 1), useHistory: true });
+    const r = suggest({ ...o, max: 1, minDay: addDays(o.today, 2), useHistory: true });
     const s = r.slots[0];
     if (!s || (s.outside && !r.late)) return null;
     return s;

@@ -266,7 +266,7 @@ async function finishWizard(){
   const pend=toPlan(me), found=pend.map(m=>plannerData(m)).filter(Boolean).filter(x=>x.r.status==="ok").length;
   const el=document.getElementById("agw");
   if(el) el.innerHTML=`<div class="agw-box agw-done"><div class="agw-check">✓</div><h2>¡Agenda lista!</h2>
-    <p>La app cruzará tu agenda con la de cada rival y os fijará los partidos sola, con un día de margen. ${pend.length?(found?`Ya hay hueco común en ${found} de tus ${pend.length} partido${pend.length>1?"s":""} por cuadrar.`:"Ahora toca que tus rivales rellenen la suya: les puedes avisar desde tu partido."):"Cuando tengas un partido por cuadrar, la app te propondrá los huecos."}</p>
+    <p>La app cruzará tu agenda con la de cada rival y os fijará los partidos sola, con dos días de margen. ${pend.length?(found?`Ya hay hueco común en ${found} de tus ${pend.length} partido${pend.length>1?"s":""} por cuadrar.`:"Ahora toca que tus rivales rellenen la suya: les puedes avisar desde tu partido."):"Cuando tengas un partido por cuadrar, la app te propondrá los huecos."}</p>
     <button class="btn ball" data-agw-close>${pend.length?"Ver propuestas":"Hecho"}</button></div>`;
   celebrate();
 }
