@@ -768,7 +768,7 @@ function vHoy(){
   const star=pend.slice().sort((x,y)=>score(x)-score(y))[0] || jm.find(m=>result(m));
   const M=mvp();
   let h=lineup()+(typeof nextCard==="function"?nextCard():"");
-  if(live.length) h+=`<h2>En directo</h2><div class="grid2">${live.map(m=>`<div>${poster(m,{wide:live.length===1})}<div style="margin-top:8px">${scoreboard(m)}</div></div>`).join("")}</div>`;
+  if(live.length) h+=window.TLCLive?TLCLive.nowHTML(live.slice().sort((x,y)=>(TLCLive.liveOn(y)?1:0)-(TLCLive.liveOn(x)?1:0))):`<h2>En directo</h2><div class="grid2">${live.map(m=>`<div>${poster(m,{wide:live.length===1})}<div style="margin-top:8px">${scoreboard(m)}</div></div>`).join("")}</div>`;
   if(star) h+=`<h2>${live.length?"Próximo gran partido":"El partido de la jornada"}</h2>${poster(star,{wide:true})}`;
   if(!live.length&&window.Cronica) h+=Cronica.feedHTML();
   { const me=S.me&&P[S.me]?S.me:null, nd=jm.filter(m=>!m.date&&!result(m)&&m.status!=="wo"), w=JORNADAS[J-1];

@@ -20,22 +20,24 @@
      o corregir. Cada cambio se aplica con una transacción sobre el último estado guardado, así dos
      móviles a la vez no se pisan. `rev` sube con cada cambio; `prev` guarda los últimos estados para deshacer. */
   const MAX_PREV = 15, MAX_LOG = 300, LONG_MS = 8000;
-  const RP = { w: 320, h: 180, keep: 16, speed: 0.6 };      // repeticiones: tamaño, segundos guardados, cámara lenta
+  const RP = { w: 426, h: 240, keep: 16, every: 80, clipMax: 12000 };   // repeticiones: tamaño, segundos guardados, ms entre imágenes, duración máxima
   const aiLive = m => !!(m && m.ai && m.ai.st && !m.ai.st.done && m.status === "live");
 
   function step(ai, cmd, by) {
     const n = { ...ai, prev: [...(ai.prev || [])], log: [...(ai.log || [])] }, before = ai.st;
-    if (cmd.k === "init") { n.st = cmd.st; n.prev = []; n.cho = null; }
+    if (cmd.k === "init") { n.st = cmd.st; n.prev = []; n.cho = null; n.pts = []; }
     else if (cmd.k === "undo") {
       if (!n.prev.length) return null;
       n.st = JSON.parse(n.prev.pop());
       for (let j = n.log.length - 1; j >= 0; j--) if (n.log[j].final && !n.log[j].undone) { n.log[j] = { ...n.log[j], undone: true }; break; }
       if (n.cho > n.st.n) n.cho = null;
+      n.pts = (n.pts || []).slice(0, n.st.n);
     } else if (cmd.k !== "log") {
       if (!before || before.done) return null;
       n.prev.push(JSON.stringify(before)); if (n.prev.length > MAX_PREV) n.prev.shift();
       n.st = cmd.k === "fault" ? R.fault(before) : cmd.k === "let" ? R.letServe(before) : R.point(before, cmd.w, { how: cmd.how || "" });
       if (n.st.near !== before.near && !n.st.done) n.cho = n.st.n;      // cambio de lado: momento de enseñar estadísticas
+      if (n.st.n > before.n) n.pts = [...(ai.pts || []), n.st.last.w + before.sets.length + R.server(before)];   // historial punto a punto
     }
     if (cmd.entry) { n.log.push({ ...cmd.entry, n: n.st.n, by: by || "" }); if (n.log.length > MAX_LOG) n.log = n.log.slice(-MAX_LOG); }
     n.v = 1; n.rev = (ai.rev || 0) + 1; n.at = Date.now();
@@ -47,28 +49,31 @@
     if (m0.playoff) { d.a = m0.a; d.b = m0.b; }
     return d;
   }
-  async function commit(mid, cmd) {
-    const by = (typeof S !== "undefined" && S.me) || "";
-    const run = cur => {
-      if (cmd.k === "init") { if (aiLive(cur)) return cur; return docOf(cur, step({ rev: (cur.ai && cur.ai.rev) || 0 }, cmd, by), mid); }
-      if (!cur.ai || !cur.ai.st) return null;
-      const n = step(cur.ai, cmd, by); return n ? docOf(cur, n, mid) : null;
-    };
+  /* Cambio atómico de un partido: fn(doc actual) → doc nuevo, o null para no escribir */
+  async function patch(mid, fn) {
     if (Store.db && Store.db.runTransaction) {
       try {
         const ref = Store.db.collection("matches").doc(mid);
         const d = await Store.db.runTransaction(async t => {
-          const snap = await t.get(ref), cur = snap.exists ? snap.data() : {}, d = run(cur);
-          if (d && d !== cur) t.set(ref, d);
+          const snap = await t.get(ref), cur = snap.exists ? snap.data() : {}, d = fn(cur);
+          if (d && d !== cur) { d.updated = Date.now(); t.set(ref, d); }
           return d;
         });
         if (d) { Store.matches[mid] = d; Store.bump(); }
         return d;
-      } catch (e) { console.warn("Marcador: sin transacción, se guarda directo", e); }
+      } catch (e) { console.warn("Partido: sin transacción, se guarda directo", e); }
     }
-    const cur = Store.matches[mid] || {}, d = run(cur);
+    const cur = JSON.parse(JSON.stringify(Store.matches[mid] || {})), d = fn(cur);
     if (d && d !== cur) await Store.setMatch(mid, d);
     return d;
+  }
+  function commit(mid, cmd) {
+    const by = (typeof S !== "undefined" && S.me) || "";
+    return patch(mid, cur => {
+      if (cmd.k === "init") { if (aiLive(cur)) return cur; return docOf(cur, step({ rev: (cur.ai && cur.ai.rev) || 0 }, cmd, by), mid); }
+      if (!cur.ai || !cur.ai.st) return null;
+      const n = step(cur.ai, cmd, by); return n ? docOf(cur, n, mid) : null;
+    });
   }
   /* Estadísticas que salen del marcador (no de la visión): fiables si los puntos están bien apuntados */
   function statsTable(st, m) {
@@ -81,17 +86,20 @@
     return `<table class="ail-st"><tr><th>${esc(nm(m.a))}</th><th></th><th>${esc(nm(m.b))}</th></tr>${rows.map(([l, x, y]) => `<tr><td>${x}</td><td>${l}</td><td>${y}</td></tr>`).join("")}</table>`;
   }
 
+  window.TLCScore = { patch, commit, aiLive, step };
+  const statsBox = m => (window.TLCLive ? TLCLive.statsHTML(m, (Store.matches[A.mid] || {}).ai || { st: A.st }) : statsTable(A.st, m));
   const $ = s => A && A.el.querySelector(s);
   const pid = side => A.m[side];                       // "a"/"b" → id de jugador
   const nmS = side => nm(A.m[side]);
 
   /* ---------- Abrir / cerrar ---------- */
-  function open(mid) {
+  function open(mid, opt = {}) {
     const m = getMatch(mid); if (!m || !m.a || !m.b) return;
+    const ai = opt.ai !== false && isAdm();             // la IA es solo del organizador; el resto retransmite y apunta
     close();
     const el = document.createElement("div"); el.id = "ai-live"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Marcador IA");
     document.body.appendChild(el); document.body.classList.add("ai-on");
-    A = { mid, m, el, step: "src", taps: [], debug: DEBUG, iaOn: true, i: 0, rally: null, pending: null, toastT: 0, rev: 0, buf: [] };
+    A = { mid, m, el, ai, step: "src", taps: [], debug: DEBUG && ai, iaOn: ai, i: 0, rally: null, pending: null, toastT: 0, rev: 0, buf: [], clips: [], lastPointT: null };
     const prev = aiLive(m) ? m.ai : null;
     if (prev) { A.st = prev.st; A.rev = prev.rev || 0; A.seenCho = prev.cho; A.resume = true; }
     drawStep();
@@ -103,6 +111,7 @@
     if (A.lock) A.lock.release().catch(() => {});
     if (A.url) URL.revokeObjectURL(A.url);
     clearInterval(A.syncT); clearTimeout(A.choT); if (A.rp) A.rp.stop = true;
+    if (A.bc) A.bc.stop();
     if (A.video) A.video.remove();
     A.el.remove(); document.body.classList.remove("ai-on"); A = null;
   }
@@ -113,13 +122,13 @@
     if (s === "src") {
       A.el.innerHTML = `<div class="ail-card">
         <button class="ail-x" data-ail="close" aria-label="Cerrar">×</button>
-        <small class="ail-k">Marcador IA · beta</small><h2>${esc(nm(m.a))} <em>vs</em> ${esc(nm(m.b))}</h2>
-        ${A.resume ? `<div class="ail-note ok">Hay un partido a medias (${esc(scoreText({ sets: R.toSets(A.st) }))}). Al calibrar seguirá desde ahí.</div>` : ""}
+        <small class="ail-k">${A.ai ? "Marcador IA · beta" : "TLC LIVE · retransmisión"}</small><h2>${esc(nm(m.a))} <em>vs</em> ${esc(nm(m.b))}</h2>
+        ${A.resume ? `<div class="ail-note ok">Hay un partido a medias (${esc(scoreText({ sets: R.toSets(A.st) }))}). Seguirá desde ahí.</div>` : ""}
         <ol class="ail-steps"><li><b>Pon el móvil quieto</b> en la valla o en un trípode, detrás del fondo, lo más alto posible y en horizontal.</li>
-          <li><b>Que se vea la pista entera</b>, con las dos esquinas de individuales de tu lado.</li><li><b>Enchúfalo</b> si puedes: la IA gasta batería.</li></ol>
-        <p class="ail-honest">La IA aún está aprendiendo: <b>propone</b> cada punto y solo lo apunta sola cuando está muy segura. Tú puedes corregir siempre. El vídeo no sale de tu móvil.</p>
-        <button class="btn ball ail-big" data-ail="cam">📷 Usar la cámara</button>
-        <label class="btn ghost ail-big">🎞️ Probar con un vídeo grabado<input type="file" accept="video/*" data-ail="file" hidden></label>
+          <li><b>Que se vea la pista entera</b>, con las dos esquinas de individuales de tu lado.</li><li><b>Enchúfalo</b> si puedes: emitir gasta batería.</li></ol>
+        <p class="ail-honest">${A.ai ? "La IA aún está aprendiendo: <b>propone</b> cada punto y solo lo apunta sola cuando está muy segura. Tú puedes corregir siempre. " : ""}Los jugadores de la liga podrán verlo en directo desde la app (hasta ${window.TLCLive ? TLCLive.MAX_VIEWERS : 6} a la vez). El vídeo va de tu móvil al suyo y no se guarda en ningún servidor.</p>
+        <button class="btn ball ail-big" data-ail="cam">📷 Empezar con la cámara</button>
+        ${A.ai ? `<label class="btn ghost ail-big">🎞️ Probar con un vídeo grabado<input type="file" accept="video/*" data-ail="file" hidden></label>` : ""}
       </div>`;
       return;
     }
@@ -143,12 +152,12 @@
     }
     if (s === "live") {
       A.el.innerHTML = `<div class="ail-stage live">
-        <div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas><div class="ail-sb"></div><div class="ail-prop" hidden></div><div class="ail-rp" hidden></div><div class="ail-cho" hidden></div></div>
+        <div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas><div class="ail-sb"></div><div class="ail-onair" hidden></div><div class="ail-prop" hidden></div><div class="ail-rp" hidden></div><div class="ail-cho" hidden></div></div>
         <div class="ail-bar">
           <div class="ail-status"></div>
           <div class="ail-pts">${["a", "b"].map(sd => `<button class="ail-pt" data-ail="pt" data-side="${sd}" style="--c:${col(m[sd])}"><img src="${IMG(m[sd])}" alt=""><span>Punto ${esc(nm(m[sd]))}</span></button>`).join("")}</div>
           <div class="ail-row small"><button data-ail="fault">Falta de saque</button><button data-ail="let">Let</button><button data-ail="undo">↩ Deshacer</button><button data-ail="replay">⟲ Repetición</button>
-            <button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button>${DEBUG ? `<button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Trazos"}</button>` : ""}<label class="ail-imp">📥 Análisis de vídeo<input type="file" accept=".json,.jsonl,application/json" data-ail="import" hidden></label><button data-ail="end">Salir</button></div>
+            ${A.ai ? `<button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button>${DEBUG ? `<button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Trazos"}</button>` : ""}<label class="ail-imp">📥 Análisis de vídeo<input type="file" accept=".json,.jsonl,application/json" data-ail="import" hidden></label>` : ""}<button data-ail="end">Salir</button></div>
         </div></div>`;
       paintScore(); paintStatus(); return;
     }
@@ -156,7 +165,7 @@
       const LOG = ((Store.matches[A.mid] || {}).ai || {}).log || [];
       const ia = LOG.filter(x => x.pred), ok = ia.filter(x => x.final && x.pred.w === x.final.w && !x.undone);
       A.el.innerHTML = `<div class="ail-card"><small class="ail-k">Final</small><h2>${esc(nm(A.st.winner === "a" ? m.a : m.b))} gana ${esc(scoreText({ sets: R.toSets(A.st) }))}</h2>
-        ${statsTable(A.st, m)}
+        ${statsBox(m)}
         <p class="ail-honest">La IA propuso ${ia.length} de ${A.st.n} puntos y acertó ${ok.length}. ${ia.length ? "" : "Con tan pocos datos aún no puede valorarse."} Todo queda guardado para medirla y mejorarla.</p>
         <button class="btn ball ail-big" data-ail="close">Cerrar</button></div>`;
     }
@@ -175,7 +184,10 @@
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.className = "ail-src"; set(v);
     document.body.appendChild(v);                       // en iPhone el vídeo tiene que estar en la página para decodificarse
     A.video = v; A.work = document.createElement("canvas"); A.work.width = WW; A.work.height = WH; A.wctx = A.work.getContext("2d", { willReadFrequently: true });
-    v.addEventListener("loadeddata", () => { A.step = "calib"; drawStep(); if (A.isFile) { v.pause(); v.currentTime = 0.3; } }, { once: true });
+    v.addEventListener("loadeddata", () => {
+      if (!A.ai) { if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; return drawStep(); }
+      A.step = "calib"; drawStep(); if (A.isFile) { v.pause(); v.currentTime = 0.3; }
+    }, { once: true });
     v.play().catch(() => {});
   }
 
@@ -209,12 +221,13 @@
   /* ---------- Partido ---------- */
   function startMatch() {
     if (!A.st) A.st = R.create({ first: A.first, near: A.near });
-    A.det = new V.BallDetector({ calib: A.calib }); A.det.scale = WW / 1024;
-    A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib); A.trail = [];
+    if (A.calib) { A.det = new V.BallDetector({ calib: A.calib }); A.det.scale = WW / 1024; A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib); }
+    A.trail = []; A.iaOn = A.iaOn && !!A.calib;
     A.rc = document.createElement("canvas"); A.rc.width = RP.w; A.rc.height = RP.h; A.rcx = A.rc.getContext("2d");
     A.step = "live"; drawStep();
     commit(A.mid, { k: "init", st: A.st }).then(adopt);
     A.syncT = setInterval(pullRemote, 800);
+    startBroadcast();
     if (A.isFile) { A.video.currentTime = 0; A.video.play().catch(() => {}); }
     loop();
   }
@@ -230,14 +243,13 @@
   }
   function frame() {
     const i = A.i++, g = A.wctx, t = now(); g.drawImage(A.video, 0, 0, WW, WH);
-    capture(i, t);
     const img = g.getImageData(0, 0, WW, WH);
     let p = null;
-    if (A.iaOn) {
+    if (A.iaOn && A.det) {
       const c = A.det.process(img); p = A.tr.push(i, c); const e = A.ev.push(p);
       const rl = A.rally;
       if (p) { if (!rl) A.rally = { start: i, last: i, ts: t, tl: t, seen: 0, events: [] }; A.rally.seen++; A.rally.last = i; A.rally.tl = t; }
-      if (e && A.rally) A.rally.events.push(e);
+      if (e && A.rally) { A.rally.events.push(e); if (e.kind === "bote") A.rally.bounces = [...(A.rally.bounces || []), [e.x * RP.w / WW, e.y * RP.h / WH, t]]; }
       if (A.rally && i - A.rally.last > LOST) endRally();
     }
     // pintar
@@ -250,11 +262,12 @@
       if (p) { o.beginPath(); o.arc(p[1], p[2], 6, 0, 7); o.stroke(); }
       (A.rally ? A.rally.events : []).forEach(e => { o.strokeStyle = e.kind === "bote" ? "#5BFF7A" : "#4FB3FF"; o.beginPath(); o.arc(e.x, e.y, 9, 0, 7); o.stroke(); });
     }
+    capture(t, p && A.rally ? [p[1] * RP.w / WW, p[2] * RP.h / WH] : null);
     if (i % 15 === 0) paintStatus();
   }
   function endRally() {
     const rl = A.rally; A.rally = null; A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib);
-    if (rl && rl.last - rl.start >= 15) A.lastRally = { ts: rl.ts, tl: rl.tl, at: Date.now() };
+    if (rl && rl.last - rl.start >= 15) A.lastRally = { ts: rl.ts, tl: rl.tl, at: Date.now(), bounces: rl.bounces || [], cov: rl.seen / (rl.last - rl.start + 1) };
     if (!rl || rl.last - rl.start < 15 || A.st.done) return;
     if (A.pending) return;                                 // primero hay que resolver lo anterior
     const st = A.st, serverSide = R.server(st) === st.near ? "near" : "far";
@@ -272,7 +285,7 @@
   function apply(dec, how, meta) {
     // dec: {kind:"punto"|"falta"|"let", w:"a"|"b"} · how: auto | confirmado | corregido | manual
     if (A.rally && how !== "auto") {                     // punto apuntado a mano con el peloteo abierto: se cierra sin juzgarlo
-      A.lastRally = { ts: A.rally.ts, tl: A.rally.tl, at: Date.now() }; A.rally = null; A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib);
+      A.lastRally = { ts: A.rally.ts, tl: A.rally.tl, at: Date.now(), bounces: A.rally.bounces || [], cov: A.rally.seen / (A.rally.last - A.rally.start + 1) }; A.rally = null; A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib);
     }
     const cmd = dec.kind === "falta" || dec.kind === "falta?" ? { k: "fault" } : dec.kind === "let" ? { k: "let" } : { k: "pt", w: dec.w, how: dec.why || how };
     const pred = A.pending ? A.pending.pred : (how === "auto" ? dec : null);
@@ -292,12 +305,12 @@
   }
   /* Tras cada punto: repetición si fue largo; estadísticas en el cambio de lado */
   function afterPoint(before, n) {
-    if (n.st.done) { A.step = "end"; return drawStep(); }
+    if (n.st.done) { if (A.bc) { A.bc.stop(); A.bc = null; } A.step = "end"; return drawStep(); }
     const chg = n.cho === n.st.n && n.cho !== A.seenCho;
     if (chg) A.seenCho = n.cho;
-    const rl = A.lastRally, ended = n.st.n > before.n;
-    const long = ended && rl && Date.now() - rl.at < 20000 && rl.tl - rl.ts >= LONG_MS;
-    if (long) { A.lastRally = null; replay(rl.ts, rl.tl, chg ? showChangeover : null); }
+    const ended = n.st.n > before.n;
+    const clip = ended ? makeClip(before, n.st) : null;
+    if (clip && clip.dur >= LONG_MS) showClip(clip, chg ? showChangeover : null);
     else if (chg) showChangeover();
     else if (ended) hideChangeover();
   }
@@ -326,37 +339,67 @@
 
   /* ---------- Repeticiones (en el móvil que graba: el vídeo no sale de aquí) ---------- */
   function now() { return A.isFile ? A.video.currentTime * 1000 : performance.now(); }
-  function capture(i, t) {
-    if (i % 2 || A.encBusy || !A.rc) return;             // 15 imágenes por segundo, pequeñas y en JPEG (~3 MB en total)
-    A.encBusy = true; A.rcx.drawImage(A.work, 0, 0, RP.w, RP.h);
+  function capture(t, p) {
+    if (A.encBusy || !A.rc || (A.lastCap != null && t - A.lastCap < RP.every && t >= A.lastCap)) return;   // ~12 imágenes por segundo, JPEG pequeño
+    A.lastCap = t; A.encBusy = true; A.rcx.drawImage(A.work, 0, 0, RP.w, RP.h);
     A.rc.toBlob(b => {
       if (!A) return; A.encBusy = false; if (!b) return;
-      A.buf.push({ t, b }); while (A.buf.length && A.buf[0].t < t - RP.keep * 1000) A.buf.shift();
-    }, "image/jpeg", 0.72);
+      A.buf.push({ t, b, p }); while (A.buf.length && A.buf[0].t < t - RP.keep * 1000) A.buf.shift();
+    }, "image/jpeg", 0.66);
   }
-  async function replay(from, to, then) {
-    const fr = A.buf.filter(f => f.t >= from - 1200 && f.t <= to + 900);
-    const el = $(".ail-rp");
-    if (fr.length < 8 || !el) { if (then) then(); return; }
-    if (A.rp) A.rp.stop = true;
-    const rp = A.rp = { stop: false };
-    el.hidden = false; el.innerHTML = `<canvas width="${RP.w}" height="${RP.h}"></canvas><span class="ail-rp-k">⟲ Repetición</span><button data-ail="rp-x" aria-label="Cerrar repetición">×</button>`;
-    const g = el.querySelector("canvas").getContext("2d");
-    for (let k = 0; k < fr.length && !rp.stop; k++) {
-      try { const bmp = await createImageBitmap(fr[k].b); g.drawImage(bmp, 0, 0, RP.w, RP.h); if (bmp.close) bmp.close(); } catch (_) {}
-      const dt = k + 1 < fr.length ? fr[k + 1].t - fr[k].t : 66;
-      await new Promise(r => setTimeout(r, Math.min(250, dt / RP.speed)));
-    }
-    if (!A) return;
-    if (A.rp === rp) { A.rp = null; el.hidden = true; el.innerHTML = ""; }
-    if (then) then();
+  const lastT = () => (A.buf.length ? A.buf[A.buf.length - 1].t : now());
+  /* Un clip por punto: el peloteo que vio la IA o, si no, desde el punto anterior (máx. 12 s) */
+  function makeClip(before, st) {
+    const end = lastT(), rl = A.lastRally && Date.now() - A.lastRally.at < 20000 ? A.lastRally : null;
+    let from = rl ? rl.ts - 1500 : Math.max(A.lastPointT != null ? A.lastPointT : -Infinity, end - RP.clipMax);
+    const to = rl ? Math.min(end, rl.tl + 1200) : end;
+    if (to - from > RP.clipMax) from = to - RP.clipMax;
+    A.lastPointT = end; A.lastRally = null;
+    const frames = A.buf.filter(f => f.t >= from && f.t <= to);
+    if (frames.length < 6) return null;
+    const w = st.last && st.last.w, L = R.label(st), sets = R.toSets(st);
+    const gameWon = st.sets.length !== before.sets.length || st.cur.a + st.cur.b !== before.cur.a + before.cur.b;
+    const track = !!(rl && rl.cov >= 0.5 && frames.filter(f => f.p).length >= 6);       // trayectoria solo si la IA vio de verdad la bola
+    const bounces = track ? (rl.bounces || []).map(([x, y, bt]) => [x, y, frames.findIndex(f => f.t >= bt)]).filter(b => b[2] >= 0) : [];
+    const mid = frames[Math.floor(frames.length * 0.4)];
+    const clip = { id: Math.random().toString(36).slice(2, 10), n: st.n, w, a: A.m.a, b: A.m.b, at: Date.now(), dur: Math.round(frames[frames.length - 1].t - frames[0].t),
+      score: `${gameWon && w ? (st.sets.length !== before.sets.length ? "Set" : "Juego") + " para " + nm(A.m[w]) : `${L.a}-${L.b}`} · ${sets.map(x => `${x.a}-${x.b}`).join(" ")}`, sets: scoreText({ sets }), frames, track, bounces, w0: RP.w, h0: RP.h, thumb: "" };
+    thumbOf(mid.b).then(u => { clip.thumb = u; if (A && A.bc) A.bc.addClip(clip); });
+    A.clips.push(clip); while (A.clips.length > 40) A.clips.shift();
+    return clip;
+  }
+  function thumbOf(blob) {
+    return createImageBitmap(blob).then(bm => { const c = document.createElement("canvas"); c.width = 192; c.height = 108; c.getContext("2d").drawImage(bm, 0, 0, 192, 108); return c.toDataURL("image/jpeg", 0.6); }).catch(() => "");
+  }
+  function showClip(clip, then) {
+    const el = $(".ail-rp"); if (!el || !window.TLCLive) { if (then) then(); return; }
+    const best = A.clips.reduce((x, y) => (y.dur > x.dur ? y : x), clip);
+    A.rp = TLCLive.playClip(el, { ...clip, best: best === clip && clip.dur >= 6000 }, { track: clip.track, onEnd: () => { A && (A.rp = null); if (then) then(); } });
+  }
+  function replay() {
+    const c = A.clips[A.clips.length - 1];
+    if (c) return showClip(c);
+    const t = lastT(), frames = A.buf.filter(f => f.t >= t - 8000);
+    if (frames.length >= 6) showClip({ id: "x", n: A.st.n + 1, w: null, a: A.m.a, b: A.m.b, dur: frames[frames.length - 1].t - frames[0].t, score: "", frames, w0: RP.w, h0: RP.h });
+  }
+
+  /* ---------- Retransmisión (TLC LIVE) ---------- */
+  function startBroadcast() {
+    if (!window.TLCLive || !window.RTCPeerConnection || A.bc) return;
+    let stream = null, scale = 1;
+    if (A.stream) { stream = A.stream; const s = A.stream.getVideoTracks()[0].getSettings(); scale = s.height > 400 ? s.height / 360 : 1; }
+    else if (A.work.captureStream) stream = A.work.captureStream(25);         // vídeo de prueba: se emite lo que se analiza
+    if (!stream) return;
+    A.bc = TLCLive.host(A.mid, stream, { scale, thumb: () => { try { const c = document.createElement("canvas"); c.width = 192; c.height = 108; c.getContext("2d").drawImage(A.work, 0, 0, 192, 108); return c.toDataURL("image/jpeg", 0.55); } catch (_) { return ""; } },
+      onViewers: n => { const el = $(".ail-onair"); if (el) { el.hidden = false; el.innerHTML = `<span class="livedot"></span>EN DIRECTO · 👁 ${n}`; } } });
+    const el = $(".ail-onair"); if (el) { el.hidden = false; el.innerHTML = `<span class="livedot"></span>EN DIRECTO · 👁 0`; }
   }
 
   /* ---------- Cambio de lado: cómo va el partido ---------- */
   function showChangeover() {
     const el = $(".ail-cho"); if (!el) return;
     el.hidden = false;
-    el.innerHTML = `<small class="ail-k">🔄 Cambio de lado</small><b>${esc(scoreText({ sets: R.toSets(A.st) }))}</b>${statsTable(A.st, A.m)}<button class="btn ball" data-ail="cho-x">Seguir</button>`;
+    el.innerHTML = `<small class="ail-k">🔄 Cambio de lado</small><b>${esc(scoreText({ sets: R.toSets(A.st) }))}</b>${statsBox(A.m)}<button class="btn ball" data-ail="cho-x">Seguir</button>`;
     clearTimeout(A.choT); A.choT = setTimeout(hideChangeover, 90000);
   }
   function hideChangeover() { const el = A && $(".ail-cho"); if (el) { el.hidden = true; el.innerHTML = ""; } }
@@ -372,7 +415,7 @@
   function paintStatus() {
     const el = $(".ail-status"); if (!el) return;
     // solo el estado del partido: nada de lo que la IA calcula por dentro
-    el.innerHTML = !A.iaOn ? `<span class="off">Marcador manual</span>` : A.pending ? `<span class="wait">Confirma el punto</span>` : "";
+    el.innerHTML = !A.ai ? "" : !A.iaOn ? `<span class="off">Marcador manual</span>` : A.pending ? `<span class="wait">Confirma el punto</span>` : "";
   }
   function paintProp() {
     const el = $(".ail-prop"); if (!el) return;
@@ -444,7 +487,7 @@
     if (k === "fault") return apply({ kind: "falta" }, "manual");
     if (k === "let") return apply({ kind: "let" }, "manual");
     if (k === "undo") return undo();
-    if (k === "replay") { const rl = A.lastRally, t = A.buf.length ? A.buf[A.buf.length - 1].t : 0; return rl && Date.now() - rl.at < 60000 ? replay(rl.ts, rl.tl) : replay(t - 8000, t); }
+    if (k === "replay") return replay();
     if (k === "rp-x") { if (A.rp) A.rp.stop = true; return; }
     if (k === "cho-x") return hideChangeover();
     if (k === "ia") { A.iaOn = !A.iaOn; A.rally = null; b.textContent = A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"; return paintStatus(); }
@@ -471,7 +514,7 @@
     return `<div class="lv-head"><span class="livedot"></span> Marcador en directo</div>${row("a")}${row("b")}
       ${chips.length ? `<div class="lv-chips">${chips.map(c => `<em>${esc(c)}</em>`).join("")}</div>` : ""}
       ${cho ? `<div class="lv-cho">🔄 Cambio de lado · así va el partido</div>` : ""}${ed}${last ? `<p class="lv-last">${last}</p>` : ""}
-      <details class="lv-stats"${cho ? " open" : ""}><summary>Estadísticas del partido</summary>${statsTable(st, m)}</details>`;
+      <details class="lv-stats"${cho ? " open" : ""}><summary>Estadísticas del partido</summary>${window.TLCLive ? TLCLive.statsHTML(m, m.ai) : statsTable(st, m)}</details>`;
   }
   function mountRemote(id) {
     const body = document.querySelector("#modal .sheet-body"); if (!body) return;
