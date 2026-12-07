@@ -131,8 +131,9 @@ function afterSave(id,prev,next,before){
 function logEntries(filterFn){ return Object.values(Store.log).filter(e=>e&&e.txt&&(!filterFn||filterFn(e))).sort((a,b)=>b.t-a.t); }
 function logRow(e){
   const wh=PLAYERS.find(p=>p.first===e.who||p.id===e.who);
-  return `<div class="xt-log"><span class="xt-who">${wh?av(wh.id,"sm"):`<span class="av sm" style="--c:#7F93BA"></span>`}</span>
-    <div><div class="xt-lt"><b>${esc(wh?wh.first:(e.who||"Alguien"))}</b> ${esc(e.txt)}</div><div class="mini">${ago(e.t)} · ${stampOf(e.t)}</div></div></div>`;
+  const ia=e.who==="ia"||e.who==="La app";
+  return `<div class="xt-log"><span class="xt-who">${wh?av(wh.id,"sm"):ia?`<span class="av sm ia-av" style="--c:#E3FF3B">IA</span>`:`<span class="av sm" style="--c:#7F93BA"></span>`}</span>
+    <div><div class="xt-lt"><b>${esc(wh?wh.first:ia?"La IA":(e.who||"Alguien"))}</b> ${esc(e.txt)}</div><div class="mini">${ago(e.t)} · ${stampOf(e.t)}</div></div></div>`;
 }
 function vLog(){
   const L=logEntries().slice(0,150);

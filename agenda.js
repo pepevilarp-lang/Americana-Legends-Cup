@@ -35,7 +35,7 @@ setInterval(start,700);
 
 async function saveAvail(av){
   const me=myId(); if(!me) return false;
-  av={days:av.days,wk:av.wk,we:av.we,marks:av.marks||{},at:Date.now()};
+  av=av.hours?AC.encode(av.hours,av.marks):{days:av.days,wk:av.wk,we:av.we,marks:av.marks||{},at:Date.now()};
   Agenda.avail[me]=av;
   if(!Store.db){ saveLocal(); Store.bump(); return true; }
   try{ await Store.db.collection("avail").doc(me).set(av); Store.bump(); return true; }
@@ -186,13 +186,13 @@ window.nextCard=function(){
   const next=mine.filter(m=>m.date&&m.date>=t&&!result(m)).sort((x,y)=>(x.date+(x.time||"")).localeCompare(y.date+(y.time||"")))[0];
   if(next){ const d=AC.diff(t,next.date), when=d===0?"Hoy":d===1?"Mañana":`En ${d} días`;
     return `<section class="nx">${head(next,`Tu próximo partido · ${when}`)}<p class="nx-when">${esc(AC.fmtDay(next.date))}${next.time?" · "+esc(next.time):""}${next.court?" · "+esc(next.court):""}</p>
-      ${next.auto?`<p class="nx-auto">📅 Fecha fijada por la app con vuestras agendas</p>`:""}
+      ${next.auto?`<p class="nx-auto">📅 Fecha fijada por la IA con vuestras agendas</p>`:""}
       <div class="nx-btns"><button class="btn ball" data-x="ical" data-id="${next.id}">Añadir a mi calendario</button><button class="btn ghost" data-open-match="${next.id}">Ver la previa</button></div>
-      <button class="nx-un" data-ag-unfix="${next.id}">No podemos, cambiar fecha</button></section>`; }
+      <button class="nx-un" data-ag-unfix="${next.id}">No podemos, moverlo</button></section>`; }
   const tp=toPlan(me)[0];
   if(tp){ const pd=Agenda.ready&&!Agenda.blocked?plannerData(tp):null, s=pd&&pd.r.slots[0];
     return `<section class="nx">${head(tp,"Sin fecha todavía")}
-      ${s?`<p class="nx-when">Os va bien a los dos: <b>${esc(AC.label(s))}</b></p><p class="nx-auto">Si nadie dice nada, la app os lo fija sola mañana a las 8:00.</p>
+      ${s?`<p class="nx-when">Os va bien a los dos: <b>${esc(AC.label(s))}</b></p><p class="nx-auto">Si nadie dice nada, la IA os lo fija sola mañana a las 8:00.</p>
         <div class="nx-btns"><button class="btn ball" data-ag-pick="${tp.id}" data-key="${esc(s.key)}">Me va bien, proponer</button><button class="btn ghost" data-open-match="${tp.id}">Otros huecos</button></div>`
       :`<p class="nx-when">Aún no hay un hueco común.</p><div class="nx-btns"><button class="btn ball" data-open-match="${tp.id}">Ver huecos</button>${filled(me)?"":`<button class="btn ghost" data-ag-wizard>Mi agenda</button>`}</div>`}</section>`; }
   return `<section class="nx calm"><div class="nx-top"><small>Todo al día</small></div><p class="nx-when">No tienes partidos pendientes. Cuando arranque tu próxima jornada, la app os buscará fecha.</p></section>`;
@@ -205,7 +205,7 @@ window.openMatch=function(id){
   openMatchPrev(id);
   const m=getMatch(id), me=myId();
   if(m&&m.date&&!result(m)&&m.status!=="live"&&me&&(m.a===me||m.b===me)&&FX[id]){
-    const sb=document.querySelector("#modal .sheet-body"); if(sb) sb.insertAdjacentHTML("afterbegin",`<div class="nx-fixed">${m.auto?"📅 Fecha fijada por la app con vuestras agendas. ":""}<button class="nx-un" data-ag-unfix="${id}">No podemos, cambiar fecha</button></div>`);
+    const sb=document.querySelector("#modal .sheet-body"); if(sb) sb.insertAdjacentHTML("afterbegin",`<div class="nx-fixed">${m.auto?"📅 Fecha fijada por la IA con vuestras agendas. ":""}<button class="nx-un" data-ag-unfix="${id}">No podemos, moverlo</button></div>`);
     return; }
   if(!Agenda.ready||Agenda.blocked||!m||!m.a||!m.b||m.date||result(m)||m.status==="live"||!FX[id]) return;
   const h3=[...document.querySelectorAll("#modal .sheet-body h3")].find(x=>/Gestionar partido/.test(x.textContent));
@@ -220,48 +220,51 @@ function openWizard(forced){
   const me=myId(); if(!me){ toast("Primero elige quién eres"); return; }
   if(document.getElementById("agw")) return;
   const cur=Agenda.avail[me]||{};
-  WZ={step:0,forced:!!forced,days:new Set(cur.days||[]),wk:new Set(cur.wk||[]),we:new Set(cur.we||[]),marks:{...(cur.marks||{})}};
+  const h0=AC.toHours(cur), hours={}; Object.entries(h0).forEach(([d,r])=>{ if(Array.isArray(r)) hours[d]=[...r]; });
+  WZ={step:0,forced:!!forced,hours,last:["19:30","23:00"],marks:{...(cur.marks||{})}};
   const el=document.createElement("div"); el.id="agw"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label","Tu agenda");
   document.body.appendChild(el); document.body.classList.add("agw-on"); drawWizard();
 }
 function closeWizard(){ const el=document.getElementById("agw"); if(el) el.remove(); document.body.classList.remove("agw-on"); WZ=null; }
+const TIMES=[]; for(let m=7*60;m<=23*60+30;m+=30) TIMES.push(`${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`);
+const wzWeek=()=>[1,2,3,4,5].filter(d=>{ const r=WZ.hours[d]; return r&&AC.hhmm(r[1])-AC.hhmm(r[0])>=AC.MATCH; }).length;
 function drawWizard(){
   const el=document.getElementById("agw"); if(!el||!WZ) return;
-  const s=WZ.step, steps=3;
-  const dots=`<div class="agw-dots">${[0,1,2].map(i=>`<i class="${i<=s?"on":""}"></i>`).join("")}</div>`;
+  const s=WZ.step, steps=2, MIN=AC.MIN_WEEK, n=wzWeek();
+  const dots=`<div class="agw-dots">${[0,1].map(i=>`<i class="${i<=s?"on":""}"></i>`).join("")}</div>`;
   let h="";
-  const wkDays=[...WZ.days].filter(d=>d>=1&&d<=5).length, wkN=wkDays*WZ.wk.size, MIN=AC.MIN_WEEK;
-  const must=WZ.forced?`<div class="agw-must">📌 Obligatorio para jugar la liga: mínimo <b>${MIN} franjas distintas entre semana</b>. Con eso la app os fija los partidos sola.</div>`:"";
+  const must=WZ.forced?`<div class="agw-must">📌 Para jugar la liga: mínimo <b>${MIN} días entre semana</b> con hora. Con eso la IA os fija los partidos sola.</div>`:"";
   if(s===0){
-    h=`${must}<small class="agw-k">Pregunta 1 de 3</small><h2>¿Qué días sueles poder jugar?</h2><p>Lo normal de una semana cualquiera. Incluye al menos un día entre semana.</p>
-      <div class="agw-days">${WEEK.map(d=>`<button class="agw-day ${WZ.days.has(d)?"on":""}" data-agw-day="${d}" aria-pressed="${WZ.days.has(d)}"><b>${LETTER[d]}</b><span>${AC.DIAS[d]}</span></button>`).join("")}</div>
-      <div class="agw-quick"><button data-agw-preset="wk">Entre semana</button><button data-agw-preset="we">Fines de semana</button><button data-agw-preset="all">Cualquier día</button></div>`;
-  } else if(s===1){
-    const hasWk=[...WZ.days].some(d=>d>=1&&d<=5), hasWe=WZ.days.has(0)||WZ.days.has(6);
-    const row=(g,title)=>`<div class="agw-row"><b>${title}</b><div class="agw-fr">${FR.map(f=>`<button class="agw-f ${WZ[g].has(f.k)?"on":""}" data-agw-f="${g}:${f.k}" aria-pressed="${WZ[g].has(f.k)}"><span>${f.label}</span><small>${f.hint}</small></button>`).join("")}</div></div>`;
-    h=`<small class="agw-k">Pregunta 2 de 3</small><h2>¿A qué horas?</h2><p>Marca todas las franjas que te suelan encajar.</p>
-      <div class="agw-count ${wkN>=MIN?"ok":""}"><b>${wkN}</b> de ${MIN} franjas entre semana como mínimo<small>${wkDays} día${wkDays===1?"":"s"} × ${WZ.wk.size} franja${WZ.wk.size===1?"":"s"}${wkN<MIN?` · añade ${wkDays<2?"más días o ":""}más franjas`:" ✓"}</small></div>
-      ${hasWk?row("wk","Entre semana"):""}${hasWe?row("we","Fin de semana"):""}`;
+    const opt=(sel,from)=>TIMES.filter(t=>!from||AC.hhmm(t)>=AC.hhmm(from)+AC.MATCH).map(t=>`<option ${t===sel?"selected":""}>${t}</option>`).join("");
+    const row=d=>{ const r=WZ.hours[d], on=!!r, short=on&&AC.hhmm(r[1])-AC.hhmm(r[0])<AC.MATCH;
+      return `<div class="agw-dr ${on?"on":""} ${d===6||d===0?"we":""}" style="--i:${WEEK.indexOf(d)}">
+        <button class="agw-tg" data-agw-tg="${d}" aria-pressed="${on}"><span class="agw-sw"><i></i></span><b>${AC.DIAS[d]}</b></button>
+        ${on?`<div class="agw-hr"><label><small>desde</small><select data-agw-h="${d}:0" aria-label="${AC.DIAS[d]} desde">${opt(r[0])}</select></label><span class="agw-dash">–</span><label><small>hasta</small><select data-agw-h="${d}:1" aria-label="${AC.DIAS[d]} hasta">${opt(r[1],r[0])}</select></label></div>
+          ${d>=1&&d<=4?`<button class="agw-copy" data-agw-copy="${d}" title="Copiar a lunes–jueves">L–J</button>`:"<span></span>"}`:`<span class="agw-off">No puedo</span>`}
+        ${short?`<em class="agw-short">Mínimo hora y media</em>`:""}</div>`; };
+    h=`${must}<small class="agw-k">Paso 1 de 2</small><h2>¿Cuándo puedes jugar?</h2><p>Para cada día, desde qué hora y hasta cuándo. Ej.: lunes a jueves desde las 19:30, viernes desde las 15:30.</p>
+      <div class="agw-count ${n>=MIN?"ok":""}"><div class="agw-meter">${[0,1,2,3,4].map(i=>`<i class="${i<n?"on":""}"></i>`).join("")}</div><span><b>${n}</b> de ${MIN} días entre semana como mínimo${n>=MIN?" ✓":""}</span></div>
+      <div class="agw-quick"><button data-agw-preset="tardes">L–J desde 19:30 · V desde 15:30</button><button data-agw-preset="finde">+ Finde por la mañana</button><button data-agw-preset="clear">Borrar</button></div>
+      <div class="agw-week">${WEEK.map(row).join("")}</div>`;
   } else {
     const t=today(), dowT=AC.dow(t), monday=AC.addDays(t,-((dowT+6)%7)), cells=[];
     const myDates=new Set(allMatches().filter(m=>m.date&&(m.a===myId()||m.b===myId())).map(m=>m.date));
     for(let i=0;i<35;i++){ const d=AC.addDays(monday,i), past=d<t, mk=WZ.marks[d], wd=AC.dow(d);
-      const usual=WZ.days.has(wd)&&((AC.isWeekend(d)?WZ.we:WZ.wk).size>0);
+      const usual=!!WZ.hours[wd];
       cells.push(`<button class="agw-c ${past?"past":""} ${mk==="no"?"no":mk==="si"?"si":usual?"usual":""} ${d===t?"today":""}" ${past?"disabled":""} data-agw-c="${d}" aria-label="${AC.fmtDay(d)}"><span>${+d.slice(8)}</span>${myDates.has(d)?"<i>🎾</i>":""}</button>`); }
-    h=`<small class="agw-k">Pregunta 3 de 3</small><h2>¿Algún día especial?</h2><p>Toca un día para marcar <b class="no">✕ no puedo</b> (viajes, cenas…) o, si no es tu día habitual, <b class="si">✓ ese día puedo</b>.</p>
+    h=`<small class="agw-k">Paso 2 de 2</small><h2>¿Algún día especial?</h2><p>Toca un día para marcar <b class="no">✕ no puedo</b> (viajes, cenas…) o <b class="si">✓ ese día puedo</b>. Si la IA ya te había puesto un partido ese día, lo mueve sola.</p>
       <div class="agw-cal"><div class="agw-wd">${WEEK.map(d=>`<span>${LETTER[d]}</span>`).join("")}</div><div class="agw-grid">${cells.join("")}</div></div>
       <div class="agw-legend"><span class="usual">Habitual</span><span class="no">No puedo</span><span class="si">Puedo seguro</span></div>`;
   }
-  const can = s===0?wkDays>0 : s===1?wkN>=MIN : true;
+  const can = s===0?n>=MIN||(!WZ.forced&&n>0):true;
   el.innerHTML=`<div class="agw-box">${WZ.forced?"":`<button class="agw-x" data-agw-close aria-label="Cerrar">×</button>`}${dots}<div class="agw-body">${h}</div>
     <div class="agw-nav">${s>0?`<button class="btn ghost" data-agw-back>Atrás</button>`:"<span></span>"}<button class="btn ball" data-agw-next ${can?"":"disabled"}>${s<steps-1?"Siguiente":"Guardar mi agenda"}</button></div></div>`;
 }
 async function finishWizard(){
   const me=myId(); if(!me||!WZ) return;
-  const days=[...WZ.days];
-  const hasWk=days.some(d=>d>=1&&d<=5), hasWe=days.includes(0)||days.includes(6);
+  const hours={}; Object.entries(WZ.hours).forEach(([d,r])=>{ if(r&&AC.hhmm(r[1])-AC.hhmm(r[0])>=AC.MATCH) hours[d]=r; });
   const marks={}; Object.entries(WZ.marks).forEach(([d,v])=>{ if(d>=today()&&(v==="no"||v==="si")) marks[d]=v; });
-  const ok=await saveAvail({days,wk:hasWk?[...WZ.wk]:[],we:hasWe?[...WZ.we]:[],marks});
+  const ok=await saveAvail({hours,marks});
   if(!ok) return;
   const pend=toPlan(me), found=pend.map(m=>plannerData(m)).filter(Boolean).filter(x=>x.r.status==="ok").length;
   const el=document.getElementById("agw");
@@ -272,17 +275,29 @@ async function finishWizard(){
 }
 
 /* ---------- Eventos ---------- */
+document.addEventListener("change",e=>{
+  const sel=e.target.closest&&e.target.closest("[data-agw-h]"); if(!sel||!WZ) return;
+  const [d,i]=sel.dataset.agwH.split(":"), r=WZ.hours[d]; if(!r) return;
+  r[+i]=sel.value;
+  if(AC.hhmm(r[1])-AC.hhmm(r[0])<AC.MATCH){ const e2=Math.min(AC.hhmm(r[0])+AC.MATCH,23.5); r[1]=AC.fmtH(e2); }
+  if(d>="1"&&d<="5") WZ.last=[...r];
+  drawWizard();
+});
 document.addEventListener("click",async e=>{
   const t=e.target;
   if(t.closest("[data-ag-wizard]")){ e.preventDefault(); openWizard(); return; }
   if(document.getElementById("agw")){
     if(t.closest("[data-agw-close]")||(t.id==="agw"&&!(WZ&&WZ.forced))){ closeWizard(); Store.bump(); return; }
-    const d=t.closest("[data-agw-day]"); if(d){ const v=+d.dataset.agwDay; WZ.days.has(v)?WZ.days.delete(v):WZ.days.add(v); drawWizard(); return; }
-    const p=t.closest("[data-agw-preset]"); if(p){ const k=p.dataset.agwPreset; WZ.days=new Set(k==="wk"?[1,2,3,4,5]:k==="we"?[6,0]:[0,1,2,3,4,5,6]); drawWizard(); return; }
-    const f=t.closest("[data-agw-f]"); if(f){ const [g,k]=f.dataset.agwF.split(":"); WZ[g].has(k)?WZ[g].delete(k):WZ[g].add(k); drawWizard(); return; }
+    const tg=t.closest("[data-agw-tg]"); if(tg){ const d=tg.dataset.agwTg; if(WZ.hours[d]) delete WZ.hours[d]; else WZ.hours[d]=(d==="0"||d==="6")?["10:00","14:00"]:[...WZ.last]; drawWizard(); return; }
+    const cp=t.closest("[data-agw-copy]"); if(cp){ const r=WZ.hours[cp.dataset.agwCopy]; if(r) [1,2,3,4].forEach(d=>WZ.hours[d]=[...r]); drawWizard(); toast("Copiado de lunes a jueves"); return; }
+    const p=t.closest("[data-agw-preset]"); if(p){ const k=p.dataset.agwPreset;
+      if(k==="tardes"){ [1,2,3,4].forEach(d=>WZ.hours[d]=["19:30","23:00"]); WZ.hours[5]=["15:30","23:00"]; }
+      else if(k==="finde"){ WZ.hours[6]=["09:00","14:00"]; WZ.hours[0]=["09:00","14:00"]; }
+      else WZ.hours={};
+      drawWizard(); return; }
     const c=t.closest("[data-agw-c]"); if(c&&!c.disabled){ const dd=c.dataset.agwC, cur=WZ.marks[dd]; WZ.marks[dd]=cur==="no"?"si":cur==="si"?undefined:"no"; if(!WZ.marks[dd]) delete WZ.marks[dd]; drawWizard(); return; }
     if(t.closest("[data-agw-back]")){ WZ.step=Math.max(0,WZ.step-1); drawWizard(); return; }
-    if(t.closest("[data-agw-next]")){ if(WZ.step<2){ WZ.step++; drawWizard(); } else await finishWizard(); return; }
+    if(t.closest("[data-agw-next]")){ if(WZ.step<1){ WZ.step++; drawWizard(); } else await finishWizard(); return; }
     return;
   }
   const pk=t.closest("[data-ag-pick]");
@@ -310,9 +325,14 @@ document.addEventListener("click",async e=>{
   const uf=t.closest("[data-ag-unfix]");
   if(uf){
     const mid=uf.dataset.agUnfix, me=myId(), m=getMatch(mid); if(!me||(m.a!==me&&m.b!==me)){ toast("Solo pueden cambiarla los dos jugadores"); return; }
-    if(!uf.classList.contains("sure")){ uf.classList.add("sure"); uf.textContent="¿Seguro? Toca otra vez"; setTimeout(()=>{ uf.classList.remove("sure"); uf.textContent="No podemos, cambiar fecha"; },4000); return; }
-    const base={...(Store.matches[mid]||{})};
-    if(await Store.setMatch(mid,{...base,date:"",time:"",auto:false})){ toast(`Fecha anulada. Avisamos a ${nm(m.a===me?m.b:m.a)} y os buscamos otro hueco`); Store.bump(); refreshModal(); }
+    if(!uf.classList.contains("sure")){ uf.classList.add("sure"); uf.textContent="¿Seguro? Toca otra vez y la IA lo mueve"; setTimeout(()=>{ uf.classList.remove("sure"); uf.textContent="No podemos, moverlo"; },4000); return; }
+    const base={...(Store.matches[mid]||{})}, w=windowOf(m), t0=today();
+    // la IA busca otra fecha al momento (sin ese día, con un día de margen como poco)
+    let s=null;
+    try{ s=AC.autoPick({a:m.a,b:m.b,avA:Agenda.avail[m.a],avB:Agenda.avail[m.b],today:AC.addDays(t0,-1),nowHour:nowHour(),winStart:w?w.start:t0,winEnd:w?w.end:AC.addDays(t0,10),
+      busy:busyMap(mid),prefTime:AC.prefTimes(allMatches().filter(x=>x.time),m.a,m.b),hist:histMap(),skip:[m.date]}); }catch(_){}
+    const ok=await Store.setMatch(mid,s?{...base,date:s.date,time:s.time,auto:true}:{...base,date:"",time:"",auto:false});
+    if(ok){ toast(s?`🔁 Movido a ${AC.label(s)}. Avisamos a ${nm(m.a===me?m.b:m.a)}`:`Fecha anulada. Avisamos a ${nm(m.a===me?m.b:m.a)} y os buscamos otro hueco`); Store.bump(); refreshModal(); }
     return;
   }
 });
