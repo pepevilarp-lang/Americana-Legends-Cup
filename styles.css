@@ -1444,3 +1444,15 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
 .agw-count b{font-size:20px}
 .agw-quick{flex-wrap:wrap}
 @media (max-width:380px){ .agw-dr{grid-template-columns:100px 1fr auto} .agw-hr select{min-width:62px;font-size:15px;padding:6px 6px} }
+/* Cara a cara en cada día del calendario */
+.c2-vs{display:flex;align-items:center;font-style:normal;padding:1px 2px 1px 1px;border-radius:999px;background:rgba(255,255,255,.1)}
+.c2-vs.mine{background:rgba(227,255,59,.28)}
+.c2-d.sel .c2-vs{background:#E4EBF7}
+.c2-vs img{width:22px;height:22px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 1.5px var(--c)}
+.c2-vs img+img{margin-left:-7px}
+.c2-vs img.lost,.c2-vs.done img{filter:grayscale(1);opacity:.6}
+.c2-vs.done img:not(.lost){filter:none;opacity:1}
+.c2-vs span{display:none;font:700 10.5px "Inter Tight",system-ui,sans-serif;margin-left:4px}
+.c2-d{min-height:64px}
+@media (max-width:360px){ .c2-vs img{width:18px;height:18px} }
+@media (min-width:700px){ .c2-vs{padding:2px 7px 2px 2px} .c2-vs img{width:26px;height:26px} .c2-vs img+img{margin-left:-7px} .c2-vs span{display:inline} }
