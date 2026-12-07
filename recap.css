@@ -42,11 +42,11 @@ body.rc-on{overflow:hidden}
 
 /* Tipografía */
 #recap .rc-kick{font:700 13px/1 Barlow,sans-serif;letter-spacing:.14em;text-transform:uppercase;opacity:.85;margin-bottom:14px}
-#recap .rc-big{font:italic 900 clamp(54px,15vw,96px)/.88 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;margin:0 0 18px;letter-spacing:-.01em}
-#recap .rc-h{font:italic 900 clamp(38px,10vw,58px)/.92 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;margin:0 0 22px}
+#recap .rc-big{font:italic 900 clamp(54px,15cqw,96px)/.88 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;margin:0 0 18px;letter-spacing:-.01em}
+#recap .rc-h{font:italic 900 clamp(38px,10cqw,58px)/.92 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;margin:0 0 22px}
 #recap .rc-lead{font:600 18px/1.4 Barlow,sans-serif;margin:18px 0 0;max-width:420px}
 #recap .rc-lead b{color:var(--lime)}
-#recap .rc-num{font:italic 900 clamp(120px,40vw,210px)/.85 "Big Shoulders Display",Impact,sans-serif;display:flex;align-items:flex-end;gap:12px}
+#recap .rc-num{font:italic 900 clamp(120px,40cqw,210px)/.85 "Big Shoulders Display",Impact,sans-serif;display:flex;align-items:flex-end;gap:12px}
 #recap .rc-num small{font:700 20px Barlow,sans-serif;text-transform:uppercase;letter-spacing:.06em;padding-bottom:18px}
 #recap .rc-num sup{font-size:.4em;align-self:flex-start;margin-top:.2em}
 #recap .rc-row{display:flex;gap:22px;flex-wrap:wrap;margin-top:22px}
@@ -63,7 +63,7 @@ body.rc-on{overflow:hidden}
 /* Caras */
 #recap .rc-face{display:inline-block;width:110px;height:110px;border-radius:50%;overflow:hidden;background:var(--c);box-shadow:0 0 0 4px #fff}
 #recap .rc-face img{width:100%;height:100%;object-fit:cover;object-position:top}
-#recap .rc-face.xl{width:min(56vw,250px);height:min(56vw,250px);box-shadow:0 0 0 6px #fff,0 20px 60px rgba(0,0,0,.35)}
+#recap .rc-face.xl{width:min(56cqw,250px);height:min(56cqw,250px);box-shadow:0 0 0 6px #fff,0 20px 60px rgba(0,0,0,.35)}
 #recap .rc-hero{display:flex;justify-content:center;margin:6px 0}
 #recap .rc-s.on .rc-face.xl{animation:rcUp .7s .15s forwards,rcPulse 2.8s 1s ease-in-out infinite}
 @keyframes rcPulse{50%{transform:scale(1.04) rotate(-2deg)}}
@@ -75,13 +75,13 @@ body.rc-on{overflow:hidden}
 #recap .rc-riv span{font:italic 900 46px/1 "Big Shoulders Display",Impact,sans-serif;color:var(--lime)}
 #recap .rc-vs{display:flex;align-items:center;gap:14px}
 #recap .rc-vs em{font:italic 900 46px "Big Shoulders Display",Impact,sans-serif;color:var(--lime)}
-#recap .rc-score{font:italic 900 clamp(56px,16vw,92px)/1 "Big Shoulders Display",Impact,sans-serif;margin-top:18px;letter-spacing:.02em}
+#recap .rc-score{font:italic 900 clamp(56px,16cqw,92px)/1 "Big Shoulders Display",Impact,sans-serif;margin-top:18px;letter-spacing:.02em}
 
 /* Canción */
-#recap .rc-k-tease .rc-big{font-size:clamp(46px,12vw,80px)}
+#recap .rc-k-tease .rc-big{font-size:clamp(46px,12cqw,80px)}
 #recap .rc-k-song .rc-in{text-align:center}
 #recap .rc-disc{display:flex;justify-content:center;margin:4px 0 22px}
-#recap .rc-vinyl{position:relative;width:min(66vw,280px);aspect-ratio:1;border-radius:50%;
+#recap .rc-vinyl{position:relative;width:min(66cqw,280px);aspect-ratio:1;border-radius:50%;
   background:repeating-radial-gradient(circle,#111 0 2px,#1c1c1c 2px 4px);box-shadow:0 24px 70px rgba(0,0,0,.55)}
 #recap .rc-art{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;opacity:.35;mix-blend-mode:screen}
 #recap .rc-art:not([src]){display:none}
@@ -90,7 +90,7 @@ body.rc-on{overflow:hidden}
 #recap .rc-s.on .rc-vinyl{animation:rcSpin 3.2s linear infinite}
 #recap.paused .rc-vinyl,#recap.paused .rc-blob{animation-play-state:paused}
 @keyframes rcSpin{to{transform:rotate(360deg)}}
-#recap h2.rc-song{font:italic 900 clamp(44px,13vw,76px)/.9 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;margin:0;background:none}
+#recap h2.rc-song{font:italic 900 clamp(44px,13cqw,76px)/.9 "Big Shoulders Display",Impact,sans-serif;text-transform:uppercase;margin:0;background:none}
 #recap .rc-artist{font:700 18px Barlow,"Segoe UI",Arial,sans-serif;opacity:.9;margin-top:8px}
 #recap .rc-eq{display:flex;gap:5px;justify-content:center;align-items:flex-end;height:28px;margin-top:16px}
 #recap .rc-eq i{width:6px;background:var(--lime);border-radius:3px;height:30%;animation:rcEq .9s ease-in-out infinite alternate}
@@ -120,7 +120,7 @@ body.rc-on{overflow:hidden}
 #recap .rc-k-card .rc-actions .btn.ball{background:#06173F;border-color:#06173F;color:#fff}
 
 /* Gracias */
-#recap .rc-k-thanks .rc-big{font-size:clamp(46px,12vw,78px)}
+#recap .rc-k-thanks .rc-big{font-size:clamp(46px,12cqw,78px)}
 #recap .rc-others{margin-top:24px}
 #recap .rc-others small{font:700 12px Barlow,"Segoe UI",Arial,sans-serif;text-transform:uppercase;letter-spacing:.1em;opacity:.8}
 #recap .rc-others>div{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -167,9 +167,9 @@ body.rc-on{overflow:hidden}
 #recap .rc-k-liga{background:linear-gradient(160deg,#FF4632,#F573A0)}
 #recap .rc-k-cifras{background:#1DB954}
 #recap .rc-k-honores{background:#2D46B9}
-#recap .rc-k-liga .rc-big{font-size:clamp(46px,12.5vw,84px)}
+#recap .rc-k-liga .rc-big{font-size:clamp(46px,12.5cqw,84px)}
 #recap .rc-grid3{grid-template-columns:1fr 1fr;row-gap:18px}
-#recap .rc-grid3 b{font-size:clamp(50px,14vw,72px)}
+#recap .rc-grid3 b{font-size:clamp(50px,14cqw,72px)}
 #recap .rc-quip{font:italic 700 17px/1.35 Barlow,"Segoe UI",Arial,sans-serif;margin:16px 0 0;padding:12px 14px;border-radius:14px;background:rgba(0,0,0,.22);border-left:4px solid var(--lime);max-width:420px}
 #recap .rc-awards{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:10px}
 #recap .rc-awards li{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.12);border-radius:16px;padding:10px 12px}
@@ -178,7 +178,7 @@ body.rc-on{overflow:hidden}
 #recap .rc-face.sm{width:46px;height:46px;flex:0 0 auto;box-shadow:0 0 0 2px #fff}
 #recap .rc-face-x{display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.2);font-size:22px}
 #recap .rc-np{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:8px;
-  font:700 12px Barlow,"Segoe UI",Arial,sans-serif;background:rgba(0,0,0,.35);padding:7px 12px;border-radius:999px;white-space:nowrap;max-width:90vw;overflow:hidden;text-overflow:ellipsis}
+  font:700 12px Barlow,"Segoe UI",Arial,sans-serif;background:rgba(0,0,0,.35);padding:7px 12px;border-radius:999px;white-space:nowrap;max-width:90cqw;overflow:hidden;text-overflow:ellipsis}
 #recap .rc-s.on .rc-in>.rc-np{animation:rcFade .6s 1.2s forwards}
 @keyframes rcFade{to{opacity:.9}}
 #recap .rc-np-eq{display:inline-flex;gap:2px;align-items:flex-end;height:12px}
@@ -191,30 +191,30 @@ body.rc-on{overflow:hidden}
 #recap .rc-s{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:64px 22px 60px}
 #recap .rc-in{margin:auto}
 @media (max-height:740px){
-  #recap .rc-big{font-size:clamp(40px,11.5vw,64px);margin-bottom:12px}
-  #recap .rc-k-liga .rc-big{font-size:clamp(38px,11vw,60px)}
-  #recap .rc-h{font-size:clamp(32px,9vw,46px);margin-bottom:14px}
+  #recap .rc-big{font-size:clamp(40px,11.5cqw,64px);margin-bottom:12px}
+  #recap .rc-k-liga .rc-big{font-size:clamp(38px,11cqw,60px)}
+  #recap .rc-h{font-size:clamp(32px,9cqw,46px);margin-bottom:14px}
   #recap .rc-lead{font-size:15.5px;margin-top:12px}
   #recap .rc-quip{font-size:14.5px;margin-top:10px;padding:9px 11px}
-  #recap .rc-num{font-size:clamp(96px,30vw,150px)}
+  #recap .rc-num{font-size:clamp(96px,30cqw,150px)}
   #recap .rc-row{gap:16px;margin-top:14px}
   #recap .rc-row b{font-size:46px}
   #recap .rc-grid{gap:14px}
   #recap .rc-grid b{font-size:58px}
-  #recap .rc-grid3 b{font-size:clamp(40px,11vw,54px)}
+  #recap .rc-grid3 b{font-size:clamp(40px,11cqw,54px)}
   #recap .rc-face{width:84px;height:84px}
-  #recap .rc-face.xl{width:min(44vw,170px);height:min(44vw,170px)}
+  #recap .rc-face.xl{width:min(44cqw,170px);height:min(44cqw,170px)}
   #recap .rc-face.sm{width:38px;height:38px}
   #recap .rc-riv{padding:12px}
   #recap .rc-riv b{font-size:26px}
   #recap .rc-riv span{font-size:36px}
-  #recap .rc-score{font-size:clamp(44px,13vw,70px);margin-top:12px}
+  #recap .rc-score{font-size:clamp(44px,13cqw,70px);margin-top:12px}
   #recap .rc-awards{margin-top:12px;gap:7px}
   #recap .rc-awards li{padding:7px 10px}
   #recap .rc-awards b{font-size:19px}
-  #recap .rc-vinyl{width:min(48vw,190px)}
+  #recap .rc-vinyl{width:min(48cqw,190px)}
   #recap .rc-disc{margin-bottom:14px}
-  #recap h2.rc-song{font-size:clamp(34px,10vw,54px)}
+  #recap h2.rc-song{font-size:clamp(34px,10cqw,54px)}
   #recap .rc-spot{margin-top:14px;padding:10px 18px}
   #recap div.rc-card{padding:16px}
   #recap .rc-card-top .rc-face{width:56px;height:56px}
@@ -227,14 +227,14 @@ body.rc-on{overflow:hidden}
 }
 @media (max-height:600px){
   #recap .rc-s{padding:56px 18px 48px}
-  #recap .rc-big{font-size:clamp(34px,10.5vw,50px)}
-  #recap .rc-h{font-size:clamp(28px,8.5vw,38px)}
+  #recap .rc-big{font-size:clamp(34px,10.5cqw,50px)}
+  #recap .rc-h{font-size:clamp(28px,8.5cqw,38px)}
   #recap .rc-lead{font-size:14.5px}
-  #recap .rc-num{font-size:clamp(80px,26vw,120px)}
+  #recap .rc-num{font-size:clamp(80px,26cqw,120px)}
   #recap .rc-row b{font-size:40px}
   #recap .rc-grid b,#recap .rc-grid3 b{font-size:42px}
-  #recap .rc-face.xl{width:min(36vw,130px);height:min(36vw,130px)}
-  #recap .rc-vinyl{width:min(40vw,150px)}
+  #recap .rc-face.xl{width:min(36cqw,130px);height:min(36cqw,130px)}
+  #recap .rc-vinyl{width:min(40cqw,150px)}
   #recap .rc-card-song span{font-size:12px}
 }
 #recap .rc-row{flex-wrap:nowrap}
@@ -279,31 +279,31 @@ body.rc-on{overflow:hidden}
 @keyframes rcPop{from{opacity:0;transform:scale(.25) rotate(-8deg)}to{opacity:1;transform:none}}
 
 /* Tipografía grande y adaptable */
-#recap .rc-big{font-size:min(17vw,10.5vh,124px);line-height:.84;letter-spacing:-.015em;margin-bottom:16px}
-#recap .rc-k-liga .rc-big,#recap .rc-k-thanks .rc-big{font-size:min(15.5vw,9.2vh,112px)}
-#recap .rc-h{font-size:min(14vw,8.4vh,98px);line-height:.86;margin-bottom:18px}
-#recap .rc-tease .rc-big,#recap .rc-k-tease .rc-big{font-size:min(15vw,9.5vh,110px)}
-#recap .rc-kick{font-size:min(3.6vw,2vh,15px);letter-spacing:.2em}
-#recap .rc-lead{font:700 min(5.1vw,2.65vh,21px)/1.32 Barlow,"Segoe UI",Arial,sans-serif;margin-top:min(3vh,18px)}
+#recap .rc-big{font-size:min(17cqw,10.5cqh,124px);line-height:.84;letter-spacing:-.015em;margin-bottom:16px}
+#recap .rc-k-liga .rc-big,#recap .rc-k-thanks .rc-big{font-size:min(15.5cqw,9.2cqh,112px)}
+#recap .rc-h{font-size:min(14cqw,8.4cqh,98px);line-height:.86;margin-bottom:18px}
+#recap .rc-tease .rc-big,#recap .rc-k-tease .rc-big{font-size:min(15cqw,9.5cqh,110px)}
+#recap .rc-kick{font-size:min(3.6cqw,2cqh,15px);letter-spacing:.2em}
+#recap .rc-lead{font:700 min(5.1cqw,2.65cqh,21px)/1.32 Barlow,"Segoe UI",Arial,sans-serif;margin-top:min(3cqh,18px)}
 #recap .rc-lead b{background:var(--lime);color:#06173F;padding:0 .22em;border-radius:5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 #recap .rc-k-card .rc-lead b{background:#06173F;color:var(--lime)}
-#recap .rc-num{font-size:min(46vw,26vh,260px);line-height:.8}
-#recap .rc-num small{font-size:min(5vw,2.6vh,22px)}
-#recap .rc-row b{font-size:min(15vw,8vh,74px)}
-#recap .rc-grid b{font-size:min(22vw,11vh,104px)}
-#recap .rc-grid3 b{font-size:min(14vw,7.6vh,74px)}
-#recap .rc-row small,#recap .rc-grid small{font-size:min(3.4vw,1.8vh,14px)}
-#recap .rc-quip{font-size:min(4.4vw,2.3vh,18px);padding:min(2vh,13px) 14px;transform:rotate(-1.2deg);background:#06173F;color:#fff;border-left:0;box-shadow:6px 6px 0 var(--lime)}
-#recap h2.rc-song{font-size:min(15vw,8.5vh,96px);line-height:.86}
-#recap .rc-score{font-size:min(17vw,9vh,104px)}
-#recap .rc-face.xl{width:min(50vw,26vh,240px);height:min(50vw,26vh,240px)}
-#recap .rc-vinyl{width:min(62vw,30vh,280px)}
-#recap .rc-riv b{font-size:min(8vw,4.2vh,36px)}
-#recap .rc-riv span{font-size:min(12vw,6vh,52px)}
+#recap .rc-num{font-size:min(46cqw,26cqh,260px);line-height:.8}
+#recap .rc-num small{font-size:min(5cqw,2.6cqh,22px)}
+#recap .rc-row b{font-size:min(15cqw,8cqh,74px)}
+#recap .rc-grid b{font-size:min(22cqw,11cqh,104px)}
+#recap .rc-grid3 b{font-size:min(14cqw,7.6cqh,74px)}
+#recap .rc-row small,#recap .rc-grid small{font-size:min(3.4cqw,1.8cqh,14px)}
+#recap .rc-quip{font-size:min(4.4cqw,2.3cqh,18px);padding:min(2cqh,13px) 14px;transform:rotate(-1.2deg);background:#06173F;color:#fff;border-left:0;box-shadow:6px 6px 0 var(--lime)}
+#recap h2.rc-song{font-size:min(15cqw,8.5cqh,96px);line-height:.86}
+#recap .rc-score{font-size:min(17cqw,9cqh,104px)}
+#recap .rc-face.xl{width:min(50cqw,26cqh,240px);height:min(50cqw,26cqh,240px)}
+#recap .rc-vinyl{width:min(62cqw,30cqh,280px)}
+#recap .rc-riv b{font-size:min(8cqw,4.2cqh,36px)}
+#recap .rc-riv span{font-size:min(12cqw,6cqh,52px)}
 
 /* Rótulo gigante que cruza el fondo */
 #recap .rc-tick{position:absolute;left:0;top:14%;z-index:1;display:flex;width:max-content;pointer-events:none;transform:rotate(-8deg) translateX(-10%);
-  font:italic 900 min(30vw,17vh,190px)/1 "Big Shoulders Display",Impact,sans-serif;white-space:nowrap;color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.2)}
+  font:italic 900 min(30cqw,17cqh,190px)/1 "Big Shoulders Display",Impact,sans-serif;white-space:nowrap;color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.2)}
 #recap .rc-s:nth-child(even) .rc-tick{top:auto;bottom:16%;transform:rotate(6deg) translateX(-10%)}
 #recap .rc-s.on .rc-tick{animation:rcMarq 22s linear infinite}
 #recap .rc-s:nth-child(even).on .rc-tick{animation-direction:reverse}
@@ -312,10 +312,10 @@ body.rc-on{overflow:hidden}
 
 /* Formas que giran */
 #recap .rc-shape{position:absolute;z-index:1;pointer-events:none}
-#recap .rc-shape.s1{width:min(70vw,38vh);height:min(70vw,38vh);border-radius:50%;border:3px dashed rgba(255,255,255,.28);right:-18%;top:-8%}
-#recap .rc-shape.s2{width:min(26vw,14vh);height:min(26vw,14vh);left:6%;bottom:22%;background:var(--lime);opacity:.9;
+#recap .rc-shape.s1{width:min(70cqw,38cqh);height:min(70cqw,38cqh);border-radius:50%;border:3px dashed rgba(255,255,255,.28);right:-18%;top:-8%}
+#recap .rc-shape.s2{width:min(26cqw,14cqh);height:min(26cqw,14cqh);left:6%;bottom:22%;background:var(--lime);opacity:.9;
   clip-path:polygon(50% 0,61% 35%,98% 35%,68% 57%,79% 91%,50% 70%,21% 91%,32% 57%,2% 35%,39% 35%)}
-#recap .rc-s:nth-child(3n) .rc-shape.s2{border-radius:50%;clip-path:none;background:#fff;opacity:.85;width:min(14vw,8vh);height:min(14vw,8vh)}
+#recap .rc-s:nth-child(3n) .rc-shape.s2{border-radius:50%;clip-path:none;background:#fff;opacity:.85;width:min(14cqw,8cqh);height:min(14cqw,8cqh)}
 #recap .rc-s:nth-child(3n+1) .rc-shape.s2{clip-path:polygon(0 0,100% 50%,0 100%);background:#06173F;opacity:.5}
 #recap .rc-s.on .rc-shape.s1{animation:rcSpin 24s linear infinite}
 #recap .rc-s.on .rc-shape.s2{animation:rcBob 3.2s ease-in-out infinite alternate,rcSpin 14s linear infinite}
@@ -329,31 +329,31 @@ body.rc-on{overflow:hidden}
   background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 10px 30px rgba(0,0,0,.25);text-align:left}
 #recap .rc-s.on .rc-in>.rc-np{animation:rcNp .7s 1s cubic-bezier(.2,1.2,.3,1) both}
 @keyframes rcNp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
-#recap .rc-np-art{width:min(13vw,7vh,52px);height:min(13vw,7vh,52px);border-radius:10px;object-fit:cover;flex:0 0 auto;background:rgba(255,255,255,.15)}
+#recap .rc-np-art{width:min(13cqw,7cqh,52px);height:min(13cqw,7cqh,52px);border-radius:10px;object-fit:cover;flex:0 0 auto;background:rgba(255,255,255,.15)}
 #recap .rc-np-art:not([src]){visibility:hidden}
 #recap .rc-np-txt{display:flex;flex-direction:column;gap:3px;min-width:0}
-#recap .rc-np-t{display:flex;align-items:center;gap:7px;font:800 min(3.1vw,1.6vh,12px) Barlow,"Segoe UI",Arial,sans-serif;text-transform:uppercase;letter-spacing:.06em;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#recap .rc-np em{font:italic 700 min(4vw,2.1vh,16px)/1.25 Barlow,"Segoe UI",Arial,sans-serif;color:#fff}
+#recap .rc-np-t{display:flex;align-items:center;gap:7px;font:800 min(3.1cqw,1.6cqh,12px) Barlow,"Segoe UI",Arial,sans-serif;text-transform:uppercase;letter-spacing:.06em;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#recap .rc-np em{font:italic 700 min(4cqw,2.1cqh,16px)/1.25 Barlow,"Segoe UI",Arial,sans-serif;color:#fff}
 #recap .noaudio .rc-np{display:flex;opacity:.7}
 
 /* Escúchala entera, tengas la app que tengas */
-#recap .rc-listen{margin-top:min(2.4vh,18px);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
+#recap .rc-listen{margin-top:min(2.4cqh,18px);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center}
 #recap .rc-listen small{width:100%;font:700 11px Barlow,"Segoe UI",Arial,sans-serif;text-transform:uppercase;letter-spacing:.14em;opacity:.8}
 #recap .rc-l{padding:9px 14px;border-radius:999px;font:800 14px Barlow,"Segoe UI",Arial,sans-serif;text-decoration:none;color:#fff}
 #recap .rc-l.sp{background:#1DB954;color:#000}#recap .rc-l.am{background:#FA2D48}#recap .rc-l.yt{background:#FF0000}
 
 /* Pantalla de inicio más potente */
-#recap .rc-start .rc-big{font-size:min(16vw,10vh,116px)}
+#recap .rc-start .rc-big{font-size:min(16cqw,10cqh,116px)}
 #recap .rc-start .btn{font-size:20px;padding:18px 32px;border-radius:999px;box-shadow:0 0 0 0 rgba(227,255,59,.7);animation:rcCall 1.6s ease-out infinite}
 @keyframes rcCall{70%{box-shadow:0 0 0 22px rgba(227,255,59,0)}100%{box-shadow:0 0 0 0 rgba(227,255,59,0)}}
 
 @media (prefers-reduced-motion:reduce){ #recap .w,#recap [data-count]{opacity:1!important;transform:none!important;filter:none!important} #recap .rc-s.on,#recap .rc-s.out{animation:none!important} #recap .rc-s.out{visibility:hidden} }
 /* Ajustes v4.1: formas en los bordes, titulares que no se salen, acciones de la tarjeta */
 #recap .rc-big,#recap .rc-h,#recap h2.rc-song{max-width:100%}
-#recap .rc-shape.s2{left:auto;right:-5vw;bottom:auto;top:52%;opacity:.55}
+#recap .rc-shape.s2{left:auto;right:-5cqw;bottom:auto;top:52%;opacity:.55}
 #recap .rc-s:nth-child(3n) .rc-shape.s2{background:transparent;border:4px solid var(--lime);opacity:.6}
-#recap .rc-s:nth-child(3n+1) .rc-shape.s2{right:auto;left:-6vw;top:62%;opacity:.35}
-#recap .rc-k-tease .rc-big{font-size:min(13vw,9vh,104px)}
+#recap .rc-s:nth-child(3n+1) .rc-shape.s2{right:auto;left:-6cqw;top:62%;opacity:.35}
+#recap .rc-k-tease .rc-big{font-size:min(13cqw,9cqh,104px)}
 #recap .rc-k-card .rc-actions .btn{flex:1;font-size:18px;padding:15px}
 #recap .rc-k-card .rc-listen{margin-top:12px}
 @media (max-height:600px){ #recap .rc-np em{display:none} #recap .rc-s{padding-bottom:78px} #recap .rc-np-art{width:34px;height:34px} }
@@ -396,25 +396,25 @@ body.rc-on{overflow:hidden}
 /* tipografía: grotesca apretada, sin cursiva */
 #recap,#recap .rc-lead,#recap .rc-quip,#recap .rc-np em{font-family:var(--sans)}
 #recap .rc-big,#recap .rc-h,#recap h2.rc-song{font-family:var(--sans)!important;font-style:normal;font-weight:900;text-transform:none;letter-spacing:-.04em;line-height:.92}
-#recap .rc-big{font-size:min(16vw,9.6vh,118px)}
-#recap .rc-k-liga .rc-big,#recap .rc-k-thanks .rc-big{font-size:min(14.5vw,8.8vh,104px)}
-#recap .rc-h{font-size:min(14vw,8.4vh,98px)}
-#recap h2.rc-song{font-size:min(14vw,8vh,92px)}
+#recap .rc-big{font-size:min(16cqw,9.6cqh,118px)}
+#recap .rc-k-liga .rc-big,#recap .rc-k-thanks .rc-big{font-size:min(14.5cqw,8.8cqh,104px)}
+#recap .rc-h{font-size:min(14cqw,8.4cqh,98px)}
+#recap h2.rc-song{font-size:min(14cqw,8cqh,92px)}
 #recap .rc-k-thanks .rc-big{text-transform:uppercase;letter-spacing:-.03em}
 #recap .rc-num,#recap .rc-row b,#recap .rc-grid b,#recap .rc-score,#recap .rc-riv span,#recap .rc-riv b,#recap .rc-card-grid b,#recap .rc-vs em,#recap .rc-awards b,#recap .rc-card-top b{
   font-family:var(--sans)!important;font-style:normal!important;font-weight:900;letter-spacing:-.045em;text-transform:none}
 #recap .rc-kick,#recap .rc-num small,#recap .rc-row small,#recap .rc-grid small,#recap .rc-card-grid small,#recap .rc-riv small,#recap .rc-awards small,#recap .rc-artist,#recap .rc-card-foot,#recap .rc-np-t,#recap .rc-listen small{
   font-family:var(--sans)!important;font-weight:700;letter-spacing:.06em}
-#recap .rc-kick{font-size:min(3.4vw,1.9vh,14px);opacity:.9}
-#recap .rc-lead{font-weight:600;font-size:min(4.8vw,2.5vh,19px);line-height:1.38;letter-spacing:-.01em}
+#recap .rc-kick{font-size:min(3.4cqw,1.9cqh,14px);opacity:.9}
+#recap .rc-lead{font-weight:600;font-size:min(4.8cqw,2.5cqh,19px);line-height:1.38;letter-spacing:-.01em}
 #recap .rc-lead b{background:var(--ac);color:#06173F;border-radius:6px;padding:0 .22em}
 #recap .rc-k-card .rc-lead b{background:#06173F;color:#E3FF3B}
 #recap .rc-s.on .w{animation:rcWord6 .8s cubic-bezier(.16,1,.3,1) both;animation-delay:calc(.28s + var(--i)*60ms)}
 @keyframes rcWord6{from{opacity:0;transform:translateY(60%) scale(.96);filter:blur(12px)}to{opacity:1;transform:none;filter:none}}
-#recap .rc-tick{font:900 min(30vw,17vh,190px)/1 var(--sans);letter-spacing:-.05em;font-style:normal}
+#recap .rc-tick{font:900 min(30cqw,17cqh,190px)/1 var(--sans);letter-spacing:-.05em;font-style:normal}
 
 /* broma: tarjeta limpia, tipo notificación */
-#recap .rc-quip{font:700 min(4.2vw,2.2vh,17px)/1.35 var(--sans);letter-spacing:-.01em;background:rgba(6,23,63,.82);color:#fff;border-radius:18px;padding:14px 16px;
+#recap .rc-quip{font:700 min(4.2cqw,2.2cqh,17px)/1.35 var(--sans);letter-spacing:-.01em;background:rgba(6,23,63,.82);color:#fff;border-radius:18px;padding:14px 16px;
   transform:rotate(-1.5deg);box-shadow:0 14px 34px rgba(0,0,0,.25);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 #recap .rc-k-card .rc-quip{background:#06173F}
 
@@ -434,7 +434,7 @@ body.rc-on{overflow:hidden}
   animation:rcPassIn 1s cubic-bezier(.16,1,.3,1) both}
 @keyframes rcPassIn{from{opacity:0;transform:translateY(40px) scale(.94)}to{opacity:1;transform:none}}
 #recap .rc-pass-top{display:flex;justify-content:space-between;font:800 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:#7B8BB2}
-#recap .rc-start .rc-pass .rc-big{font-size:min(12.5vw,6.8vh,56px);margin:14px 0 18px;color:#06173F}
+#recap .rc-start .rc-pass .rc-big{font-size:min(12.5cqw,6.8cqh,56px);margin:14px 0 18px;color:#06173F}
 #recap .rc-pass-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
 #recap .rc-pass-grid small{display:block;font:700 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:#7B8BB2}
 #recap .rc-pass-grid b{font:900 26px/1.1 var(--sans);letter-spacing:-.04em}
@@ -465,9 +465,9 @@ body.rc-on{overflow:hidden}
   background:linear-gradient(180deg,rgba(0,0,0,.1) 30%,rgba(0,0,0,.85) 100%)}
 #recap .rc-vend.on{opacity:1}
 #recap .rc-vend-in{text-align:center;padding:0 24px calc(60px + env(safe-area-inset-bottom))}
-#recap .rc-vend img{width:min(62vw,34vh,280px);display:block;margin:0 auto -10px;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6));transform:translateY(40px);opacity:0}
+#recap .rc-vend img{width:min(62cqw,34cqh,280px);display:block;margin:0 auto -10px;filter:drop-shadow(0 20px 40px rgba(0,0,0,.6));transform:translateY(40px);opacity:0}
 #recap .rc-vend.on img{animation:rcVendUp .8s .1s cubic-bezier(.16,1,.3,1) forwards}
-#recap .rc-vend h2{margin:0;font:900 min(13vw,7vh,64px)/.95 "Inter Tight",Inter,Arial,sans-serif;letter-spacing:-.04em;color:#fff}
+#recap .rc-vend h2{margin:0;font:900 min(13cqw,7cqh,64px)/.95 "Inter Tight",Inter,Arial,sans-serif;letter-spacing:-.04em;color:#fff}
 #recap .rc-vend h2 span,#recap .rc-vend h2 em{display:block;font-style:normal;opacity:0;transform:translateY(30px)}
 #recap .rc-vend h2 em{color:var(--c);font-size:.62em;margin-top:6px}
 #recap .rc-vend.on h2 span{animation:rcVendUp .7s .35s cubic-bezier(.16,1,.3,1) forwards}
@@ -488,10 +488,9 @@ body.rc-on{overflow:hidden}
    formato historia (9:16), centrados, con fondo difuminado detrás.
    ==================================================================== */
 @media (min-width:700px) and (min-aspect-ratio:3/4){
-  body.rc-on::after{content:"";position:fixed;inset:0;z-index:9998;
-    background:radial-gradient(70% 60% at 20% 20%,rgba(45,70,185,.55),transparent 70%),radial-gradient(60% 60% at 85% 85%,rgba(30,215,96,.35),transparent 70%),#05060c}
-  #recap{inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);height:min(calc(100vh - 48px),960px);width:auto;aspect-ratio:9/16;
-    border-radius:28px;box-shadow:0 40px 120px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.08)}
+  body.rc-on::after{content:"";position:fixed;inset:0;z-index:9998;background:var(--rc-bg,radial-gradient(55% 60% at 85% 0%,rgba(123,63,228,.75),transparent 70%),radial-gradient(45% 55% at 10% 100%,rgba(30,215,96,.6),transparent 70%),#06173F)}
+  #recap{inset:auto;left:50%;top:50%;width:540px;height:960px;transform:translate(-50%,-50%) scale(var(--rs,1));transform-origin:50% 50%;
+    border-radius:0;box-shadow:none}
   #recap .rc-s{padding-left:28px;padding-right:28px}
   #recap .rc-np{left:14px;right:14px}
   #recap .rc-x,#recap .rc-mute{cursor:pointer}
@@ -531,3 +530,6 @@ body.rc-on{overflow:hidden}
 #recap .rc-vintro.leaving .rc-intro-video{transition:transform 1.4s cubic-bezier(.4,0,.2,1),filter 1.2s ease;transform:scale(1.32);filter:brightness(1.25) saturate(1.2) blur(10px)}
 #recap .rc-intro-wrap.rc-vintro.gone{transition:opacity 1.2s cubic-bezier(.4,0,.2,1),visibility 0s 1.2s}
 @media (prefers-reduced-motion:reduce){ #recap .rc-intro-video{transition:none} }
+
+/* El resumen y la intro se dimensionan con su propio marco (cqw/cqh): en el móvil es la pantalla; en el ordenador, la historia a toda altura */
+#recap{container-type:size}
