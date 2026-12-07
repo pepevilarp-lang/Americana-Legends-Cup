@@ -1547,3 +1547,10 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
 .tlc-logo{display:block;width:100%;height:auto;aspect-ratio:1;border-radius:23%;box-shadow:0 0 0 1.5px rgba(243,198,78,.55),0 14px 34px rgba(0,0,0,.45)}
 .gate-emblem{width:clamp(96px,27vw,140px);margin:14px 0 10px;filter:drop-shadow(0 0 22px rgba(243,198,78,.35))}
 .onb-trophy{width:92px;filter:drop-shadow(0 0 16px rgba(243,198,78,.35))}
+/* Entrada: solo las letras TLC */
+.gate-emblem{width:auto;margin:10px 0 2px;filter:none}
+.onb-trophy{width:auto;filter:none}
+.tlc-word{display:block;font:900 italic clamp(70px,22vw,120px)/.9 "Inter Tight",system-ui,sans-serif;letter-spacing:-.03em;padding-right:.06em;
+  background:linear-gradient(180deg,#FFF6DD 0%,#F3E2B6 45%,#D9B56A 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 4px 0 rgba(6,23,63,.55)) drop-shadow(0 0 26px rgba(243,198,78,.45))}
+.onb-trophy .tlc-word{font-size:64px;margin-bottom:4px}

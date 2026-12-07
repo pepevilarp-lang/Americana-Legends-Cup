@@ -316,7 +316,7 @@ const GATE_ORDER=[8,6,4,2,0,1,3,5,7,9];
 const reducedMotion=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /* Trofeo con laureles (vectorial, sin imágenes) */
-function trophySvg(){ return `<img class="tlc-logo" src="img/tlc-logo.webp" alt="The Legends Cup" decoding="async">`; }
+function trophySvg(){ return `<span class="tlc-word" aria-label="The Legends Cup">TLC</span>`; }
 function trophySvgOld(){
   let lv="";
   for(let k=0;k<9;k++){
