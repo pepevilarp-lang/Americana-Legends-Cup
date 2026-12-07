@@ -1606,6 +1606,33 @@ body.ai-on{overflow:hidden}
 .ail-st{width:100%;border-collapse:collapse;margin:8px 0 12px;font-size:14px}.ail-st td,.ail-st th{padding:6px;text-align:center;border-bottom:1px solid rgba(255,255,255,.1)}.ail-st td:nth-child(2){color:var(--ice);font-size:12.5px}
 .ail-entry{display:flex;align-items:center;gap:12px;background:var(--paper);border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:13px;color:var(--muted)}
 .ail-entry .btn{flex:none;border-radius:12px}.ail-entry small{font-size:10px;opacity:.7;margin-left:4px}
-.ail-watch{background:#FF4D4D;color:#fff;border-radius:12px;padding:9px 12px;margin-bottom:10px;font:700 14px "Inter Tight",system-ui,sans-serif}
 @media (orientation:landscape) and (max-height:520px){ .ail-stage.live{flex-direction:row} .ail-stage.live .ail-bar{width:300px;overflow:auto} }
 .ail-imp{border:0;background:rgba(255,255,255,.08);color:#fff;border-radius:10px;padding:8px 10px;font:700 12.5px "Inter Tight",system-ui,sans-serif;cursor:pointer}
+/* Marcador en directo compartido (ficha del partido) */
+.lv{background:linear-gradient(160deg,#0B2A6B,#06173F);color:#fff;border-radius:18px;padding:12px 14px 10px;margin-bottom:12px;box-shadow:0 10px 26px rgba(6,23,63,.25);font-family:"Inter Tight",system-ui,sans-serif}
+.lv.busy{opacity:.7;pointer-events:none}
+.lv-head{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ice);margin-bottom:6px}
+.lv-r{display:flex;align-items:center;gap:8px;padding:5px 0;border-left:3px solid var(--c);padding-left:8px;margin:3px 0}
+.lv-r img{width:30px;height:30px;border-radius:50%;object-fit:cover;background:#1C4E9A}
+.lv-r b{flex:1;font-size:16px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lv-srv{width:8px;height:8px;border-radius:50%;flex:none}.lv-srv.on{background:var(--ball);box-shadow:0 0 8px var(--ball)}
+.lv-set{font:800 17px "Inter Tight",system-ui,sans-serif;min-width:16px;text-align:center;opacity:.8}.lv-set sup{font-size:10px;margin-left:1px}
+.lv-gp{background:var(--ball);color:#06173F;border-radius:8px;min-width:38px;text-align:center;font:900 18px "Inter Tight",system-ui,sans-serif;padding:2px 6px}
+.lv-chips{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}.lv-chips em{font-style:normal;font-size:12px;background:rgba(255,255,255,.12);border-radius:7px;padding:2px 8px}
+.lv-cho{margin:8px 0 4px;background:var(--gold);color:#06173F;border-radius:10px;padding:7px 10px;font-weight:800;font-size:14px;animation:tlin .4s ease both}
+.lv-pts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.lv-pt{border:0;border-radius:12px;padding:12px 8px;font:800 15px "Inter Tight",system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,var(--c),#0B2A6B);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+.lv-pt:active{transform:scale(.97)}
+.lv-row{display:flex;gap:8px;margin-top:8px}.lv-row button{flex:1;border:1px solid rgba(255,255,255,.22);background:transparent;color:#fff;border-radius:10px;padding:8px;font:700 13.5px "Inter Tight",system-ui,sans-serif}
+.lv-last{margin:8px 0 0;font-size:12.5px;color:var(--ice)}
+.lv-stats{margin-top:8px;border-top:1px solid rgba(255,255,255,.12);padding-top:6px}.lv-stats summary{cursor:pointer;font-weight:800;font-size:13.5px;color:var(--ball);list-style:none}
+.lv-stats summary::-webkit-details-marker{display:none}.lv-stats summary::after{content:" ▾"}.lv-stats[open] summary::after{content:" ▴"}
+.ail-st td i,.lv .ail-st td i{font-style:normal;opacity:.65;font-size:.85em;margin-left:3px}
+/* Repetición y cambio de lado (móvil que graba) */
+.ail-rp{position:absolute;inset:0;background:#000;display:flex;align-items:center;justify-content:center;z-index:3}
+.ail-rp canvas{width:100%;height:100%;object-fit:contain}
+.ail-rp-k{position:absolute;left:12px;top:12px;background:var(--ball);color:#06173F;font:900 13px "Inter Tight",system-ui,sans-serif;letter-spacing:.05em;text-transform:uppercase;border-radius:8px;padding:4px 10px;animation:tlin .3s ease both}
+.ail-rp button{position:absolute;right:10px;top:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:22px}
+.ail-cho{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,92%);max-height:92%;overflow:auto;background:rgba(5,11,31,.95);border:1px solid rgba(243,198,78,.6);border-radius:18px;padding:14px 16px;z-index:4;text-align:center;box-shadow:0 18px 44px rgba(0,0,0,.55);animation:tlin .35s ease both}
+.ail-cho b{display:block;font:900 22px "Inter Tight",system-ui,sans-serif;margin:2px 0 4px}.ail-cho .btn{width:100%}
+.ail-st th{background:transparent!important;color:var(--ice)!important;font-weight:800;font-size:13px}

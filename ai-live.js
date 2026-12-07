@@ -14,6 +14,73 @@
   // Trazos internos de la IA (pista, bola, botes): solo para desarrollo, con ?aidebug en la URL
   const DEBUG = /[?&#]aidebug/.test(location.href);
   let A = null;
+
+  /* ---------- Estado compartido del partido ----------
+     Un único marcador para todos los móviles: el que graba (con IA) y el del rival, que puede apuntar
+     o corregir. Cada cambio se aplica con una transacción sobre el último estado guardado, así dos
+     móviles a la vez no se pisan. `rev` sube con cada cambio; `prev` guarda los últimos estados para deshacer. */
+  const MAX_PREV = 15, MAX_LOG = 300, LONG_MS = 8000;
+  const RP = { w: 320, h: 180, keep: 16, speed: 0.6 };      // repeticiones: tamaño, segundos guardados, cámara lenta
+  const aiLive = m => !!(m && m.ai && m.ai.st && !m.ai.st.done && m.status === "live");
+
+  function step(ai, cmd, by) {
+    const n = { ...ai, prev: [...(ai.prev || [])], log: [...(ai.log || [])] }, before = ai.st;
+    if (cmd.k === "init") { n.st = cmd.st; n.prev = []; n.cho = null; }
+    else if (cmd.k === "undo") {
+      if (!n.prev.length) return null;
+      n.st = JSON.parse(n.prev.pop());
+      for (let j = n.log.length - 1; j >= 0; j--) if (n.log[j].final && !n.log[j].undone) { n.log[j] = { ...n.log[j], undone: true }; break; }
+      if (n.cho > n.st.n) n.cho = null;
+    } else if (cmd.k !== "log") {
+      if (!before || before.done) return null;
+      n.prev.push(JSON.stringify(before)); if (n.prev.length > MAX_PREV) n.prev.shift();
+      n.st = cmd.k === "fault" ? R.fault(before) : cmd.k === "let" ? R.letServe(before) : R.point(before, cmd.w, { how: cmd.how || "" });
+      if (n.st.near !== before.near && !n.st.done) n.cho = n.st.n;      // cambio de lado: momento de enseñar estadísticas
+    }
+    if (cmd.entry) { n.log.push({ ...cmd.entry, n: n.st.n, by: by || "" }); if (n.log.length > MAX_LOG) n.log = n.log.slice(-MAX_LOG); }
+    n.v = 1; n.rev = (ai.rev || 0) + 1; n.at = Date.now();
+    return n;
+  }
+  function docOf(cur, n, mid) {
+    const m0 = getMatch(mid) || {};
+    const d = { ...cur, ai: n, status: n.st.done ? "done" : "live", sets: R.toSets(n.st), updated: Date.now() };
+    if (m0.playoff) { d.a = m0.a; d.b = m0.b; }
+    return d;
+  }
+  async function commit(mid, cmd) {
+    const by = (typeof S !== "undefined" && S.me) || "";
+    const run = cur => {
+      if (cmd.k === "init") { if (aiLive(cur)) return cur; return docOf(cur, step({ rev: (cur.ai && cur.ai.rev) || 0 }, cmd, by), mid); }
+      if (!cur.ai || !cur.ai.st) return null;
+      const n = step(cur.ai, cmd, by); return n ? docOf(cur, n, mid) : null;
+    };
+    if (Store.db && Store.db.runTransaction) {
+      try {
+        const ref = Store.db.collection("matches").doc(mid);
+        const d = await Store.db.runTransaction(async t => {
+          const snap = await t.get(ref), cur = snap.exists ? snap.data() : {}, d = run(cur);
+          if (d && d !== cur) t.set(ref, d);
+          return d;
+        });
+        if (d) { Store.matches[mid] = d; Store.bump(); }
+        return d;
+      } catch (e) { console.warn("Marcador: sin transacción, se guarda directo", e); }
+    }
+    const cur = Store.matches[mid] || {}, d = run(cur);
+    if (d && d !== cur) await Store.setMatch(mid, d);
+    return d;
+  }
+  /* Estadísticas que salen del marcador (no de la visión): fiables si los puntos están bien apuntados */
+  function statsTable(st, m) {
+    const a = st.stats.a, b = st.stats.b, faults = a.s1 > a.s1In || b.s1 > b.s1In || a.df || b.df;
+    const pct = (x, y) => (y ? `${x}/${y} <i>${Math.round(100 * x / y)} %</i>` : "–");
+    const rows = [["Puntos ganados", a.pts, b.pts], ["Con su saque", pct(a.srvWon, a.srvPts), pct(b.srvWon, b.srvPts)],
+      ["Al resto", pct(a.rcvWon, b.srvPts), pct(b.rcvWon, a.srvPts)],
+      ...(faults ? [["1.er saque dentro", pct(a.s1In, a.s1), pct(b.s1In, b.s1)], ["Dobles faltas", a.df, b.df]] : []),
+      ["Mejor racha", a.bestStreak, b.bestStreak]];
+    return `<table class="ail-st"><tr><th>${esc(nm(m.a))}</th><th></th><th>${esc(nm(m.b))}</th></tr>${rows.map(([l, x, y]) => `<tr><td>${x}</td><td>${l}</td><td>${y}</td></tr>`).join("")}</table>`;
+  }
+
   const $ = s => A && A.el.querySelector(s);
   const pid = side => A.m[side];                       // "a"/"b" → id de jugador
   const nmS = side => nm(A.m[side]);
@@ -24,9 +91,9 @@
     close();
     const el = document.createElement("div"); el.id = "ai-live"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Marcador IA");
     document.body.appendChild(el); document.body.classList.add("ai-on");
-    A = { mid, m, el, step: "src", taps: [], hist: [], log: [], debug: DEBUG, iaOn: true, i: 0, rally: null, pending: null, toastT: 0 };
-    const prev = m.ai && m.ai.st && !m.ai.st.done && m.status === "live" ? m.ai : null;
-    if (prev) { A.st = prev.st; A.log = prev.log || []; A.resume = true; }
+    A = { mid, m, el, step: "src", taps: [], debug: DEBUG, iaOn: true, i: 0, rally: null, pending: null, toastT: 0, rev: 0, buf: [] };
+    const prev = aiLive(m) ? m.ai : null;
+    if (prev) { A.st = prev.st; A.rev = prev.rev || 0; A.seenCho = prev.cho; A.resume = true; }
     drawStep();
   }
   function close() {
@@ -35,6 +102,7 @@
     if (A.stream) A.stream.getTracks().forEach(t => t.stop());
     if (A.lock) A.lock.release().catch(() => {});
     if (A.url) URL.revokeObjectURL(A.url);
+    clearInterval(A.syncT); clearTimeout(A.choT); if (A.rp) A.rp.stop = true;
     if (A.video) A.video.remove();
     A.el.remove(); document.body.classList.remove("ai-on"); A = null;
   }
@@ -75,20 +143,20 @@
     }
     if (s === "live") {
       A.el.innerHTML = `<div class="ail-stage live">
-        <div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas><div class="ail-sb"></div><div class="ail-prop" hidden></div></div>
+        <div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas><div class="ail-sb"></div><div class="ail-prop" hidden></div><div class="ail-rp" hidden></div><div class="ail-cho" hidden></div></div>
         <div class="ail-bar">
           <div class="ail-status"></div>
           <div class="ail-pts">${["a", "b"].map(sd => `<button class="ail-pt" data-ail="pt" data-side="${sd}" style="--c:${col(m[sd])}"><img src="${IMG(m[sd])}" alt=""><span>Punto ${esc(nm(m[sd]))}</span></button>`).join("")}</div>
-          <div class="ail-row small"><button data-ail="fault">Falta de saque</button><button data-ail="let">Let</button><button data-ail="undo">↩ Deshacer</button>
+          <div class="ail-row small"><button data-ail="fault">Falta de saque</button><button data-ail="let">Let</button><button data-ail="undo">↩ Deshacer</button><button data-ail="replay">⟲ Repetición</button>
             <button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button>${DEBUG ? `<button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Trazos"}</button>` : ""}<label class="ail-imp">📥 Análisis de vídeo<input type="file" accept=".json,.jsonl,application/json" data-ail="import" hidden></label><button data-ail="end">Salir</button></div>
         </div></div>`;
       paintScore(); paintStatus(); return;
     }
     if (s === "end") {
-      const sm = R.summary(A.st), rows = [["Puntos ganados", "puntos"], ["1.º saque dentro", "primerosDentro", "%"], ["Ganados con 1.º", "ganadosPrimer", "%"], ["Ganados con 2.º", "ganadosSegundo", "%"], ["Dobles faltas", "doblesFaltas"], ["Ganados al resto", "ganadosAlResto"], ["Mejor racha", "mejorRacha"]];
-      const ia = A.log.filter(x => x.pred), ok = ia.filter(x => x.final && x.pred.w === x.final.w && !x.undone);
+      const LOG = ((Store.matches[A.mid] || {}).ai || {}).log || [];
+      const ia = LOG.filter(x => x.pred), ok = ia.filter(x => x.final && x.pred.w === x.final.w && !x.undone);
       A.el.innerHTML = `<div class="ail-card"><small class="ail-k">Final</small><h2>${esc(nm(A.st.winner === "a" ? m.a : m.b))} gana ${esc(scoreText({ sets: R.toSets(A.st) }))}</h2>
-        <table class="ail-st"><tr><th>${esc(nm(m.a))}</th><th></th><th>${esc(nm(m.b))}</th></tr>${rows.map(([l, k, u]) => `<tr><td>${sm.a[k] == null ? "–" : sm.a[k] + (u || "")}</td><td>${l}</td><td>${sm.b[k] == null ? "–" : sm.b[k] + (u || "")}</td></tr>`).join("")}</table>
+        ${statsTable(A.st, m)}
         <p class="ail-honest">La IA propuso ${ia.length} de ${A.st.n} puntos y acertó ${ok.length}. ${ia.length ? "" : "Con tan pocos datos aún no puede valorarse."} Todo queda guardado para medirla y mejorarla.</p>
         <button class="btn ball ail-big" data-ail="close">Cerrar</button></div>`;
     }
@@ -143,7 +211,10 @@
     if (!A.st) A.st = R.create({ first: A.first, near: A.near });
     A.det = new V.BallDetector({ calib: A.calib }); A.det.scale = WW / 1024;
     A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib); A.trail = [];
-    A.step = "live"; drawStep(); save("start");
+    A.rc = document.createElement("canvas"); A.rc.width = RP.w; A.rc.height = RP.h; A.rcx = A.rc.getContext("2d");
+    A.step = "live"; drawStep();
+    commit(A.mid, { k: "init", st: A.st }).then(adopt);
+    A.syncT = setInterval(pullRemote, 800);
     if (A.isFile) { A.video.currentTime = 0; A.video.play().catch(() => {}); }
     loop();
   }
@@ -158,13 +229,14 @@
     tick();
   }
   function frame() {
-    const i = A.i++, g = A.wctx; g.drawImage(A.video, 0, 0, WW, WH);
+    const i = A.i++, g = A.wctx, t = now(); g.drawImage(A.video, 0, 0, WW, WH);
+    capture(i, t);
     const img = g.getImageData(0, 0, WW, WH);
     let p = null;
     if (A.iaOn) {
       const c = A.det.process(img); p = A.tr.push(i, c); const e = A.ev.push(p);
       const rl = A.rally;
-      if (p) { if (!rl) A.rally = { start: i, last: i, seen: 0, events: [] }; A.rally.seen++; A.rally.last = i; }
+      if (p) { if (!rl) A.rally = { start: i, last: i, ts: t, tl: t, seen: 0, events: [] }; A.rally.seen++; A.rally.last = i; A.rally.tl = t; }
       if (e && A.rally) A.rally.events.push(e);
       if (A.rally && i - A.rally.last > LOST) endRally();
     }
@@ -182,6 +254,7 @@
   }
   function endRally() {
     const rl = A.rally; A.rally = null; A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib);
+    if (rl && rl.last - rl.start >= 15) A.lastRally = { ts: rl.ts, tl: rl.tl, at: Date.now() };
     if (!rl || rl.last - rl.start < 15 || A.st.done) return;
     if (A.pending) return;                                 // primero hay que resolver lo anterior
     const st = A.st, serverSide = R.server(st) === st.near ? "near" : "far";
@@ -198,41 +271,95 @@
   /* ---------- Aplicar decisiones al motor de reglas ---------- */
   function apply(dec, how, meta) {
     // dec: {kind:"punto"|"falta"|"let", w:"a"|"b"} · how: auto | confirmado | corregido | manual
-    const before = A.st; A.hist.push(before); if (A.hist.length > 60) A.hist.shift();
-    let st = before;
-    if (dec.kind === "falta" || dec.kind === "falta?") st = R.fault(st);
-    else if (dec.kind === "let") st = R.letServe(st);
-    else st = R.point(st, dec.w, { how: dec.why || how });
-    A.st = st;
+    if (A.rally && how !== "auto") {                     // punto apuntado a mano con el peloteo abierto: se cierra sin juzgarlo
+      A.lastRally = { ts: A.rally.ts, tl: A.rally.tl, at: Date.now() }; A.rally = null; A.tr = new V.Tracker(); A.ev = new V.EventDetector(A.calib);
+    }
+    const cmd = dec.kind === "falta" || dec.kind === "falta?" ? { k: "fault" } : dec.kind === "let" ? { k: "let" } : { k: "pt", w: dec.w, how: dec.why || how };
     const pred = A.pending ? A.pending.pred : (how === "auto" ? dec : null);
-    A.log.push({ t: Date.now(), n: st.n, how, pred: pred && { w: pred.w || null, k: pred.kind, why: pred.why || "", c: pred.conf || "" },
-      final: { w: dec.w || null, k: dec.kind }, ...(meta || (A.pending && A.pending.meta) || {}) });
+    cmd.entry = { t: Date.now(), how, pred: pred && { w: pred.w || null, k: pred.kind, why: pred.why || "", c: pred.conf || "" },
+      final: { w: dec.w || null, k: dec.kind }, ...(meta || (A.pending && A.pending.meta) || {}) };
+    const loc = step({ st: A.st, rev: A.rev, cho: A.seenCho }, cmd);   // al instante aquí; luego se confirma en el marcador compartido
+    if (!loc) return;
+    const before = A.st; A.st = loc.st;
     A.pending = null; paintProp();
     if (A.queue && A.queue.length) setTimeout(nextQueued, 0);
     if (how === "auto") showToast(dec.kind === "falta" ? "Falta de saque" : "Punto para " + nmS(dec.w), true);
     if (navigator.vibrate) navigator.vibrate(dec.kind === "falta" ? 8 : 18);
-    paintScore(true); save(); if (st.done) { A.step = "end"; drawStep(); }
+    paintScore(true);
+    A.busy = (A.busy || 0) + 1;
+    commit(A.mid, cmd).then(d => { if (A) { A.busy--; adopt(d); } });
+    afterPoint(before, loc);
   }
-  function undo() {
-    if (!A.hist.length) { toast("No hay nada que deshacer"); return; }
-    A.st = A.hist.pop(); const last = [...A.log].reverse().find(x => !x.undone); if (last) last.undone = true;
-    A.pending = null; paintProp(); paintScore(); save(); toast("Último punto deshecho");
+  /* Tras cada punto: repetición si fue largo; estadísticas en el cambio de lado */
+  function afterPoint(before, n) {
+    if (n.st.done) { A.step = "end"; return drawStep(); }
+    const chg = n.cho === n.st.n && n.cho !== A.seenCho;
+    if (chg) A.seenCho = n.cho;
+    const rl = A.lastRally, ended = n.st.n > before.n;
+    const long = ended && rl && Date.now() - rl.at < 20000 && rl.tl - rl.ts >= LONG_MS;
+    if (long) { A.lastRally = null; replay(rl.ts, rl.tl, chg ? showChangeover : null); }
+    else if (chg) showChangeover();
+    else if (ended) hideChangeover();
+  }
+  function adopt(d) {
+    if (!A || !d || !d.ai) return;
+    A.rev = Math.max(A.rev, d.ai.rev || 0); A.st = d.ai.st; paintScore();
+    if (A.st.done && A.step === "live") { A.step = "end"; drawStep(); }
+  }
+  /* Cambios hechos desde otro móvil (el del rival o quien apunte) */
+  function pullRemote() {
+    if (!A || A.step !== "live" || A.busy) return;
+    const ai = (Store.matches[A.mid] || {}).ai;
+    if (!ai || !ai.st || (ai.rev || 0) <= A.rev) return;
+    const before = A.st; A.rev = ai.rev; A.st = ai.st; A.pending = null; paintProp(); paintScore(true);
+    showToast("Marcador actualizado desde otro móvil");
+    afterPoint(before, ai);
+  }
+  async function undo() {
+    if (A.rp) A.rp.stop = true;
+    A.busy = (A.busy || 0) + 1;
+    const d = await commit(A.mid, { k: "undo" });
+    if (!A) return; A.busy--;
+    if (!d) { toast("No hay nada que deshacer"); return; }
+    A.pending = null; paintProp(); A.rev = d.ai.rev; A.st = d.ai.st; A.seenCho = d.ai.cho; paintScore(); hideChangeover(); toast("Último punto deshecho");
   }
 
-  /* ---------- Guardar en el partido (lo ven todos en directo) ---------- */
-  let saveT = 0;
-  function save(kind) {
-    clearTimeout(saveT);
-    const go = () => {
-      if (!A) return;
-      const base = { ...(Store.matches[A.mid] || {}) };
-      const doc = { ...base, status: A.st.done ? "done" : "live", sets: R.toSets(A.st),
-        ai: { v: 1, at: Date.now(), by: (S.me && P[S.me]) ? S.me : "", st: A.st, log: A.log.slice(-500) } };
-      if (A.m.playoff) { doc.a = A.m.a; doc.b = A.m.b; }
-      Store.setMatch(A.mid, doc);
-    };
-    if (kind === "start" || A.st.done) go(); else saveT = setTimeout(go, 600);
+  /* ---------- Repeticiones (en el móvil que graba: el vídeo no sale de aquí) ---------- */
+  function now() { return A.isFile ? A.video.currentTime * 1000 : performance.now(); }
+  function capture(i, t) {
+    if (i % 2 || A.encBusy || !A.rc) return;             // 15 imágenes por segundo, pequeñas y en JPEG (~3 MB en total)
+    A.encBusy = true; A.rcx.drawImage(A.work, 0, 0, RP.w, RP.h);
+    A.rc.toBlob(b => {
+      if (!A) return; A.encBusy = false; if (!b) return;
+      A.buf.push({ t, b }); while (A.buf.length && A.buf[0].t < t - RP.keep * 1000) A.buf.shift();
+    }, "image/jpeg", 0.72);
   }
+  async function replay(from, to, then) {
+    const fr = A.buf.filter(f => f.t >= from - 1200 && f.t <= to + 900);
+    const el = $(".ail-rp");
+    if (fr.length < 8 || !el) { if (then) then(); return; }
+    if (A.rp) A.rp.stop = true;
+    const rp = A.rp = { stop: false };
+    el.hidden = false; el.innerHTML = `<canvas width="${RP.w}" height="${RP.h}"></canvas><span class="ail-rp-k">⟲ Repetición</span><button data-ail="rp-x" aria-label="Cerrar repetición">×</button>`;
+    const g = el.querySelector("canvas").getContext("2d");
+    for (let k = 0; k < fr.length && !rp.stop; k++) {
+      try { const bmp = await createImageBitmap(fr[k].b); g.drawImage(bmp, 0, 0, RP.w, RP.h); if (bmp.close) bmp.close(); } catch (_) {}
+      const dt = k + 1 < fr.length ? fr[k + 1].t - fr[k].t : 66;
+      await new Promise(r => setTimeout(r, Math.min(250, dt / RP.speed)));
+    }
+    if (!A) return;
+    if (A.rp === rp) { A.rp = null; el.hidden = true; el.innerHTML = ""; }
+    if (then) then();
+  }
+
+  /* ---------- Cambio de lado: cómo va el partido ---------- */
+  function showChangeover() {
+    const el = $(".ail-cho"); if (!el) return;
+    el.hidden = false;
+    el.innerHTML = `<small class="ail-k">🔄 Cambio de lado</small><b>${esc(scoreText({ sets: R.toSets(A.st) }))}</b>${statsTable(A.st, A.m)}<button class="btn ball" data-ail="cho-x">Seguir</button>`;
+    clearTimeout(A.choT); A.choT = setTimeout(hideChangeover, 90000);
+  }
+  function hideChangeover() { const el = A && $(".ail-cho"); if (el) { el.hidden = true; el.innerHTML = ""; } }
 
   /* ---------- Pintar marcador y avisos ---------- */
   function paintScore(anim) {
@@ -317,32 +444,79 @@
     if (k === "fault") return apply({ kind: "falta" }, "manual");
     if (k === "let") return apply({ kind: "let" }, "manual");
     if (k === "undo") return undo();
+    if (k === "replay") { const rl = A.lastRally, t = A.buf.length ? A.buf[A.buf.length - 1].t : 0; return rl && Date.now() - rl.at < 60000 ? replay(rl.ts, rl.tl) : replay(t - 8000, t); }
+    if (k === "rp-x") { if (A.rp) A.rp.stop = true; return; }
+    if (k === "cho-x") return hideChangeover();
     if (k === "ia") { A.iaOn = !A.iaOn; A.rally = null; b.textContent = A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"; return paintStatus(); }
     if (k === "debug") { A.debug = !A.debug; b.textContent = A.debug ? "🙈 Ocultar trazos" : "👁 Ver lo que ve la IA"; return; }
     if (k === "ok-pt") return apply({ kind: "punto", w: A.pending.pred.w, why: A.pending.pred.why }, "confirmado");
     if (k === "ok-fault") return apply({ kind: "falta" }, A.pending && A.pending.pred.kind.startsWith("falta") ? "confirmado" : "corregido");
     if (k === "pt-fix") return apply({ kind: "punto", w: sd }, "corregido");
-    if (k === "dismiss") { if (A.pending) A.log.push({ t: Date.now(), n: A.st.n, how: "ignorado", pred: { w: A.pending.pred.w, k: A.pending.pred.kind, why: A.pending.pred.why, c: A.pending.pred.conf }, final: null, ...A.pending.meta }); A.pending = null; paintProp(); return nextQueued(); }
-    if (k === "end") { if (confirm("¿Salir del Marcador IA? El marcador queda guardado y puedes seguir luego.")) { save("start"); close(); } }
+    if (k === "dismiss") { if (A.pending) commit(A.mid, { k: "log", entry: { t: Date.now(), how: "ignorado", pred: { w: A.pending.pred.w, k: A.pending.pred.kind, why: A.pending.pred.why, c: A.pending.pred.conf }, final: null, ...A.pending.meta } }); A.pending = null; paintProp(); return nextQueued(); }
+    if (k === "end") { if (confirm("¿Salir del Marcador IA? El marcador queda guardado y puedes seguir luego.")) close(); }
   });
 
-  /* ---------- En la ficha del partido: botón y, para quien mira, el juego en curso ---------- */
+  /* ---------- En la ficha del partido ----------
+     Todos ven el marcador en directo (solo el partido). Los dos jugadores, y el organizador, pueden
+     apuntar o corregir desde su móvil. El botón del Marcador IA solo lo ve el organizador. */
   const isAdm = () => { try { return !!(typeof Store !== "undefined" && Store.isAdmin); } catch (e) { return false; } };
+  const canScore = m => isAdm() || !!(typeof S !== "undefined" && S.me && (S.me === m.a || S.me === m.b));
+  function remoteHTML(m) {
+    const st = m.ai.st, L = R.label(st), sets = R.toSets(st), srv = R.server(st), pr = R.pressure(st), cho = m.ai.cho === st.n;
+    const row = sd => `<div class="lv-r" style="--c:${col(m[sd])}"><img src="${IMG(m[sd])}" alt=""><b>${esc(nm(m[sd]))}</b><i class="lv-srv ${srv === sd ? "on" : ""}" title="Saca"></i>${sets.map(x => `<span class="lv-set">${x[sd]}${x.tb ? `<sup>${x.tb[sd]}</sup>` : ""}</span>`).join("")}<span class="lv-gp">${L[sd]}</span></div>`;
+    const chips = [st.serveN === 2 ? "2.º saque" : "", L.txt, pr ? `Bola de ${pr.kind} · ${nm(m[pr.w])}` : ""].filter(Boolean);
+    const last = st.last && st.last.w ? `Último punto: ${esc(nm(m[st.last.w]))}${st.last.df ? " (doble falta)" : ""}` : st.last && st.last.fault ? "Falta de primer saque" : "";
+    const ed = canScore(m) ? `<div class="lv-pts">${["a", "b"].map(sd => `<button class="lv-pt" data-lv="pt" data-side="${sd}" style="--c:${col(m[sd])}">Punto ${esc(nm(m[sd]))}</button>`).join("")}</div>
+      <div class="lv-row"><button data-lv="fault">Falta de saque</button><button data-lv="undo">↩ Deshacer</button></div>` : "";
+    return `<div class="lv-head"><span class="livedot"></span> Marcador en directo</div>${row("a")}${row("b")}
+      ${chips.length ? `<div class="lv-chips">${chips.map(c => `<em>${esc(c)}</em>`).join("")}</div>` : ""}
+      ${cho ? `<div class="lv-cho">🔄 Cambio de lado · así va el partido</div>` : ""}${ed}${last ? `<p class="lv-last">${last}</p>` : ""}
+      <details class="lv-stats"${cho ? " open" : ""}><summary>Estadísticas del partido</summary>${statsTable(st, m)}</details>`;
+  }
+  function mountRemote(id) {
+    const body = document.querySelector("#modal .sheet-body"); if (!body) return;
+    const m = getMatch(id); let box = body.querySelector(".lv");
+    if (!aiLive(m)) { if (box) box.remove(); return; }
+    body.querySelectorAll('[data-act="live"]').forEach(x => x.remove());     // el marcador manual por juegos no: este lo sustituye
+    if (!box) { box = document.createElement("div"); box.className = "lv"; box.dataset.mid = id; body.insertAdjacentElement("afterbegin", box); }
+    const key = `${m.ai.rev}|${canScore(m)}`;
+    if (box.dataset.key === key) return;
+    const wasOpen = !!box.querySelector("details[open]"), cho = m.ai.cho === m.ai.st.n;
+    box.innerHTML = remoteHTML(m); box.dataset.key = key;
+    if (wasOpen && !cho) { const d = box.querySelector("details"); if (d) d.open = true; }
+  }
+  let lvT = 0;
   const prevOpen = window.openMatch;
   window.openMatch = function (id) {
     const r = prevOpen.apply(this, arguments);
     try {
       const m = getMatch(id), body = document.querySelector("#modal .sheet-body");
-      // Beta privada: solo el organizador (admins) ve el Marcador IA y su seguimiento
-      if (body && m && m.a && m.b && !result(m) && isAdm() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        const live = m.status === "live" && m.ai && m.ai.st && !m.ai.st.done;
-        let html = `<div class="ail-entry"><button class="btn ball" data-ai-open="${id}">🤖 Marcador IA <small>beta</small></button><span>La IA sigue la bola con la cámara y lleva el marcador. Tú confirmas cuando duda.</span></div>`;
-        if (live) { const L = R.label(m.ai.st), srv = R.server(m.ai.st);
-          html = `<div class="ail-watch"><b>🔴 En juego</b> ${esc(scoreText(m))} · juego ${esc(L.a)}–${esc(L.b)} · saca ${esc(nm(m[srv]))}${m.ai.st.serveN === 2 ? " (2.º saque)" : ""}</div>` + html; }
-        body.insertAdjacentHTML("afterbegin", html);
+      if (body && m) {
+        if (m.a && m.b && !result(m) && isAdm() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)
+          body.insertAdjacentHTML("afterbegin", `<div class="ail-entry"><button class="btn ball" data-ai-open="${id}">🤖 Marcador IA <small>beta</small></button><span>La IA sigue la bola con la cámara y lleva el marcador. Tú confirmas cuando duda.</span></div>`);
+        mountRemote(id);
+        clearInterval(lvT);
+        lvT = setInterval(() => { if (!document.querySelector("#modal .sheet-body")) return clearInterval(lvT); mountRemote(id); }, 700);
       }
     } catch (e) { console.error(e); }
     return r;
   };
+  // «Seguir marcador en directo» en un partido que lleva este marcador: abre la ficha con el marcador compartido
+  const prevScorer = window.openScorer;
+  if (prevScorer) window.openScorer = function (id) { if (aiLive(getMatch(id))) return window.openMatch(id); return prevScorer.apply(this, arguments); };
+  document.addEventListener("click", async e => {
+    const b = e.target.closest && e.target.closest("[data-lv]"); if (!b) return;
+    const box = b.closest(".lv"), mid = box && box.dataset.mid, m = mid && getMatch(mid);
+    if (!m || !aiLive(m) || !canScore(m) || box.classList.contains("busy")) return;
+    const k = b.dataset.lv, sd = b.dataset.side;
+    const cmd = k === "pt" ? { k: "pt", w: sd, how: "otro móvil", entry: { t: Date.now(), how: "manual", from: "otro móvil", final: { w: sd, k: "punto" } } }
+      : k === "fault" ? { k: "fault", entry: { t: Date.now(), how: "manual", from: "otro móvil", final: { w: null, k: "falta" } } } : { k: "undo" };
+    box.classList.add("busy");
+    const d = await commit(mid, cmd);
+    box.classList.remove("busy");
+    if (!d) return toast(k === "undo" ? "No hay nada que deshacer" : "No se pudo apuntar. Revisa la conexión.");
+    if (navigator.vibrate) navigator.vibrate(12);
+    box.dataset.key = ""; mountRemote(mid);
+  });
   window.TLCAiLive = { open, close };
 })();
