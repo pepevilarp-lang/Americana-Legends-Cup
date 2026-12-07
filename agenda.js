@@ -154,49 +154,94 @@ function alertRow(a){
     <div class="xt-al-top"><span class="xt-av">${av(a.m.a,"sm")}${av(a.m.b,"sm")}</span><div><b>${nm(a.m.a)} – ${nm(a.m.b)}</b><div class="xt-kind">${XT.alertText(a)} · ${XT.jLabel(a.m)}${a.mine?" · TU PARTIDO":""}</div></div></div>
     <div class="xt-al-btns"><button class="btn ghost" data-open-match="${a.m.id}">Ver partido</button><button class="btn wa" data-x="wa" data-id="${a.m.id}" data-k="${a.k}">💬 WhatsApp</button></div></div>`;
 }
-window.xAlerts=function(){
-  const me=myId();
-  const X=window.XT;
-  if(!me||!Agenda.ready||Agenda.blocked||!X) return xAlertsPrev?xAlertsPrev():"";
-  const L=X.alertsData(), list=toPlan(me);
-  const mineDated=L.filter(a=>a.mine&&(a.k==="today"||a.k==="tomorrow"));
-  const others=L.filter(a=>!a.mine);
-  const tail=X.recentLog();
-  let intro="";
-  if(!filled(me)&&!list.length) intro=`<div class="ag-intro"><div><small>Nuevo</small><b>Agenda inteligente</b><span>3 preguntas y la app cuadra tus partidos con tu rival.</span></div><button class="btn ball" data-ag-wizard>Empezar</button></div>`;
-  if(!mineDated.length&&!list.length&&!others.length) return (intro?`<section class="ag-wrap">${intro}</section>`:"")+tail;
-  const n=mineDated.length+list.length;
-  return `<section class="ag-wrap xt-alerts" aria-label="Avisos"><h2>Avisos${n?` <span class="xt-badge">${n} tuyo${n===1?"":"s"}</span>`:""}</h2>
-    ${intro}${mineDated.map(alertRow).join("")}
-    ${list.length?`${mineDated.length?`<h3 class="ag-sub">Por cuadrar</h3>`:""}${list.map(m=>planner(m)).join("")}`:""}
-    ${others.length?`<h3 class="ag-sub">En la liga</h3><div class="ag-others">${others.slice(0,4).map(alertRow).join("")}</div>${others.length>4?`<p class="mini">y ${others.length-4} más en el calendario.</p>`:""}`:""}
-  </section>`+tail;
-};
-
-/* Inicio · «Tu próximo partido»: un solo bloque con la acción que toca ahora */
+/* =====================================================================
+   INICIO · «Tus partidos»: la IA pone la fecha de cada partido y tú solo la confirmas o la cambias
+   ===================================================================== */
+const MP={open:null, custom:null};
+function iaPick(m){   // la fecha que pondría la IA ahora mismo (misma lógica que el aviso de las 8:00)
+  const w=windowOf(m); if(!w||w.start>today()) return null;
+  try{ return AC.autoPick({a:m.a,b:m.b,avA:Agenda.avail[m.a],avB:Agenda.avail[m.b],today:today(),nowHour:nowHour(),winStart:w.start,winEnd:w.end,
+    busy:busyMap(m.id),prefTime:AC.prefTimes(allMatches().filter(x=>x.time),m.a,m.b),hist:histMap()}); }catch(_){ return null; }
+}
+function alts(m){   // otras fechas que os van bien (para cambiar)
+  const pd=plannerData(m); if(!pd) return [];
+  const r=pd.r; return [...r.slots,...r.pending].filter(s=>!(m.date&&s.date===m.date)).sort((x,y)=>x.date.localeCompare(y.date)).slice(0,4);
+}
+const relDay=d=>{ const n=AC.diff(today(),d); return n===0?"Hoy":n===1?"Mañana":n===-1?"Ayer":n<0?`Hace ${-n} días`:`En ${n} días`; };
+function mpCard(m,me,hero){
+  const t=today(), riv=m.a===me?m.b:m.a, r=result(m), live=m.status==="live", w=windowOf(m), late=w&&w.end<t;
+  const stale=m.date&&m.date<AC.addDays(t,-3);                     // fecha pasada hace días sin resultado: la IA busca otra
+  const ia=!m.date||stale?iaPick(m):null;
+  let chip, when, main="";
+  if(live){ chip=`<span class="mp-chip live"><i></i>Jugando ahora</span>`; when=`<div class="mp-when"><b>En juego</b></div>`; main=`<button class="btn ball" data-open-match="${m.id}">Llevar el marcador</button>`; }
+  else if(m.date&&m.date<=t&&m.date>=AC.addDays(t,-3)){ chip=`<span class="mp-chip">${relDay(m.date)}</span>`; when=`<div class="mp-when"><b>${esc(AC.fmtDay(m.date))}</b>${m.time?`<span>${esc(m.time)}</span>`:""}</div>`; main=`<button class="btn ball" data-open-match="${m.id}">Meter el resultado</button>`; }
+  else if(m.date&&m.date>t){ chip=m.auto?`<span class="mp-chip ia">✦ Fijado por la IA</span>`:`<span class="mp-chip ok">✓ Acordado</span>`;
+    when=`<div class="mp-when"><b>${esc(AC.fmtDay(m.date))}</b>${m.time?`<span>${esc(m.time)}</span>`:""}<small>${relDay(m.date)}${m.court?" · "+esc(m.court):""}</small></div>`;
+    main=`<button class="btn ball" data-x="ical" data-id="${m.id}">📅 A mi calendario</button>`; }
+  else if(ia){ chip=`<span class="mp-chip ia">✦ La IA propone</span>`;
+    when=`<div class="mp-when"><b>${esc(AC.fmtDay(ia.date))}</b><span>${esc(ia.time)}</span><small>${ia.blind?"Hora típica: rellenad la agenda y la IA afina":ia.byHistory?"Es cuando soléis jugar":"Os va bien a los dos"}</small></div>`;
+    main=`<button class="btn ball" data-mp-set="${m.id}" data-key="${esc(ia.date+"|"+ia.time)}">✓ Me va bien</button>`; }
+  else { chip=`<span class="mp-chip warn">Buscando hueco</span>`; when=`<div class="mp-when"><b>Sin hueco común</b><small>${filled(me)?`Falta la agenda de ${nm(riv)}`:"Rellena tu agenda y la IA lo fija"}</small></div>`;
+    main=filled(me)?`<button class="btn ball" data-ag-ask="${m.id}">🔔 Pedírselo a ${nm(riv)}</button>`:`<button class="btn ball" data-ag-wizard>Mi agenda</button>`; }
+  const open=MP.open===m.id, al=open?alts(m):[];
+  const change=open?`<div class="mp-change">
+      ${al.length?`<small>Otras fechas que os van bien</small><div class="mp-alts">${al.map(s=>`<button data-mp-set="${m.id}" data-key="${esc(s.key)}"><b>${esc(AC.fmtDay(s.date))}</b><span>${esc(s.time)}</span>${s.waiting?`<em>falta ${nm(s.waiting)}</em>`:""}</button>`).join("")}</div>`:`<small>La IA no ve otro hueco común: elige tú el día o habladlo.</small>`}
+      <div class="mp-opts">
+        <button data-mp-custom="${m.id}">🗓️ Elegir día y hora</button>
+        <button class="wa" data-x="wa" data-id="${m.id}" data-k="${m.date?"today":"nodate"}">💬 Escribir por WhatsApp</button>
+        ${m.date?`<button class="no" data-ag-unfix="${m.id}">✕ No podemos, que la IA lo mueva</button>`:""}
+      </div>
+      ${MP.custom===m.id?`<div class="mp-custom"><input type="date" min="${t}" value="${m.date||(ia&&ia.date)||""}" aria-label="Día"><input type="time" step="900" value="${m.time||(ia&&ia.time)||"19:30"}" aria-label="Hora"><button class="btn ball" data-mp-save="${m.id}">Guardar</button></div>`:""}
+    </div>`:"";
+  return `<article class="mp ${hero?"mp-hero":""} ${open?"mp-open":""} ${late?"mp-late":""}" style="--ca:${col(me)};--cb:${col(riv)}">
+    <header class="mp-top">${chip}<span class="mp-j">${late?`Aplazado · J${m.j}`:`Jornada ${m.j}`}</span></header>
+    <div class="mp-body">
+      <div class="mp-vs"><span class="mp-face"><img src="${IMG(me)}" alt=""></span><span class="mp-face r"><img src="${IMG(riv)}" alt=""></span></div>
+      <div class="mp-info"><small>Contra</small><strong>${esc(P[riv].first)}</strong>${when}</div>
+    </div>
+    <div class="mp-actions">${main}${live||(m.date&&m.date<=t&&!stale)?"":`<button class="btn ghost mp-tg ${open?"on":""}" data-mp-open="${m.id}">${open?"Cerrar":"⇄ Cambiar"}</button>`}<button class="btn ghost mp-eye" data-open-match="${m.id}" aria-label="Ver enfrentamiento">⚔️ Enfrentamiento</button></div>
+    ${change}
+  </article>`;
+}
 window.nextCard=function(){
-  const me=myId(); if(!me) return "";
-  const t=today(), mine=FIXTURE.map(f=>getMatch(f.id)).filter(m=>m.a===me||m.b===me);
-  const riv=m=>m.a===me?m.b:m.a, head=(m,kick)=>`<div class="nx-top"><small>${kick}</small><span class="nx-j">Jornada ${m.j}</span></div>
-    <div class="nx-vs">${av(me)}<b>vs</b>${av(riv(m))}<div class="nx-name"><small>Tu rival</small><strong>${esc(P[riv(m)].name)}</strong></div></div>`;
-  const live=mine.find(m=>m.status==="live");
-  if(live) return `<section class="nx live">${head(live,"🔴 Jugando ahora")}<button class="btn ball nx-go" data-open-match="${live.id}">Llevar el marcador</button></section>`;
-  const noRes=mine.filter(m=>m.date&&m.date<=t&&!result(m)&&m.date>=AC.addDays(t,-3)).sort((x,y)=>y.date.localeCompare(x.date))[0];
-  if(noRes) return `<section class="nx">${head(noRes,"¿Cómo ha ido?")}<p class="nx-when">${esc(AC.fmtDay(noRes.date))}${noRes.time?" · "+esc(noRes.time):""}</p><button class="btn ball nx-go" data-open-match="${noRes.id}">Meter el resultado</button></section>`;
-  const next=mine.filter(m=>m.date&&m.date>=t&&!result(m)).sort((x,y)=>(x.date+(x.time||"")).localeCompare(y.date+(y.time||"")))[0];
-  if(next){ const d=AC.diff(t,next.date), when=d===0?"Hoy":d===1?"Mañana":`En ${d} días`;
-    return `<section class="nx">${head(next,`Tu próximo partido · ${when}`)}<p class="nx-when">${esc(AC.fmtDay(next.date))}${next.time?" · "+esc(next.time):""}${next.court?" · "+esc(next.court):""}</p>
-      ${next.auto?`<p class="nx-auto">📅 Fecha fijada por la IA con vuestras agendas</p>`:""}
-      <div class="nx-btns"><button class="btn ball" data-x="ical" data-id="${next.id}">Añadir a mi calendario</button><button class="btn ghost" data-open-match="${next.id}">Ver la previa</button></div>
-      <button class="nx-un" data-ag-unfix="${next.id}">No podemos, moverlo</button></section>`; }
-  const tp=toPlan(me)[0];
-  if(tp){ const pd=Agenda.ready&&!Agenda.blocked?plannerData(tp):null, s=pd&&pd.r.slots[0];
-    return `<section class="nx">${head(tp,"Sin fecha todavía")}
-      ${s?`<p class="nx-when">Os va bien a los dos: <b>${esc(AC.label(s))}</b></p><p class="nx-auto">Si nadie dice nada, la IA os lo fija sola mañana a las 8:00.</p>
-        <div class="nx-btns"><button class="btn ball" data-ag-pick="${tp.id}" data-key="${esc(s.key)}">Me va bien, proponer</button><button class="btn ghost" data-open-match="${tp.id}">Otros huecos</button></div>`
-      :`<p class="nx-when">Aún no hay un hueco común.</p><div class="nx-btns"><button class="btn ball" data-open-match="${tp.id}">Ver huecos</button>${filled(me)?"":`<button class="btn ghost" data-ag-wizard>Mi agenda</button>`}</div>`}</section>`; }
-  return `<section class="nx calm"><div class="nx-top"><small>Todo al día</small></div><p class="nx-when">No tienes partidos pendientes. Cuando arranque tu próxima jornada, la app os buscará fecha.</p></section>`;
+  const me=myId(); if(!me||!P[me]) return "";
+  const t=today();
+  const uniq=FIXTURE.map(f=>getMatch(f.id)).filter(m=>(m.a===me||m.b===me)&&!result(m)&&m.status!=="wo"&&(JORNADAS[m.j-1][0]<=t||(m.date&&m.date>=t)));
+  const old=AC.addDays(t,-3), rank=m=>m.status==="live"?"0":m.date&&m.date<=t&&m.date>=old?"1"+m.date:m.date&&m.date>t?"2"+m.date+(m.time||""):"3"+String(m.j).padStart(2,"0");
+  uniq.sort((x,y)=>rank(x).localeCompare(rank(y)));
+  const intro=!filled(me)?`<div class="mp-agenda"><div><b>Rellena tu agenda</b><span>La IA fija tus partidos con ella. 1 minuto.</span></div><button class="btn ball" data-ag-wizard>Empezar</button></div>`:"";
+  if(!uniq.length) return `<section class="mps"><div class="mps-head"><h2>Tus partidos</h2></div>${intro}<div class="mp calm"><p>Todo al día. Cuando empiece tu próxima jornada, la IA te pondrá fecha y te avisará.</p></div></section>`;
+  return `<section class="mps" aria-label="Tus partidos"><div class="mps-head"><h2>Tus partidos</h2><span>${uniq.length} pendiente${uniq.length>1?"s":""}</span></div>${intro}
+    <div class="mps-list">${uniq.map((m,i)=>mpCard(m,me,i===0)).join("")}</div></section>`;
 };
+/* Pendientes del resto de la liga: lista compacta, la IA ya tiene la fecha o la está buscando */
+window.xAlerts=function(){
+  const me=myId(), t=today(), X=window.XT;
+  const others=FIXTURE.map(f=>getMatch(f.id)).filter(m=>m.a!==me&&m.b!==me&&!result(m)&&m.status!=="wo"&&m.status!=="live"&&JORNADAS[m.j-1][1]<t);
+  const tail=X&&X.recentLog?X.recentLog():"";
+  if(!others.length) return tail;
+  others.sort((x,y)=>x.j-y.j);
+  return `<section class="lg-pend"><div class="mps-head"><h2>Aplazados de la liga</h2><span>${others.length}</span></div>
+    <div class="lg-list">${others.map(m=>{ const stale=m.date&&m.date<AC.addDays(t,-3); if(stale) m={...m,date:"",time:""}; const ia=!m.date&&Agenda.ready?iaPick(m):null;
+      return `<button class="lg-row" data-open-match="${m.id}"><span class="tl-vs"><img src="${IMG(m.a)}" alt="" style="--c:${col(m.a)}"><img src="${IMG(m.b)}" alt="" style="--c:${col(m.b)}"></span>
+        <span class="lg-n"><b>${nm(m.a)} <small>vs</small> ${nm(m.b)}</b><small>Jornada ${m.j}</small></span>
+        <span class="lg-d">${m.date?`<b>${esc(AC.fmtDay(m.date))}</b><small>${esc(m.time||"")}${m.auto?" · ✦ IA":""}</small>`:ia?`<b>${esc(AC.fmtDay(ia.date))}</b><small>${esc(ia.time)} · ✦ propuesta</small>`:`<b>Sin hueco</b><small>falta agenda</small>`}</span></button>`; }).join("")}</div></section>`+tail;
+};
+document.addEventListener("click",async e=>{
+  const o=e.target.closest("[data-mp-open]"); if(o){ MP.open=MP.open===o.dataset.mpOpen?null:o.dataset.mpOpen; MP.custom=null; Store.bump(); return; }
+  const c=e.target.closest("[data-mp-custom]"); if(c){ MP.custom=MP.custom===c.dataset.mpCustom?null:c.dataset.mpCustom; Store.bump(); return; }
+  const st=e.target.closest("[data-mp-set],[data-mp-save]");
+  if(st){
+    const mid=st.dataset.mpSet||st.dataset.mpSave, me=myId(), m=getMatch(mid); if(!me||(m.a!==me&&m.b!==me)){ toast("Solo pueden cambiarla los dos jugadores"); return; }
+    let date,time;
+    if(st.dataset.mpSave){ const box=st.closest(".mp-custom"); date=box.querySelector('input[type=date]').value; time=box.querySelector('input[type=time]').value; if(!date||!time){ toast("Elige día y hora"); return; } }
+    else [date,time]=st.dataset.key.split("|");
+    const iaKey=!m.date?(iaPick(m)||{}):{}, byIa=iaKey.date===date&&iaKey.time===time;
+    const ok=await Store.setMatch(mid,{...(Store.matches[mid]||{}),date,time,auto:byIa});
+    if(ok){ toast(`✅ ${AC.label(date+"|"+time)}. Avisamos a ${nm(m.a===me?m.b:m.a)}`); MP.open=null; MP.custom=null; celebrate(); Store.bump(); }
+  }
+});
+
 window.agendaBadge=function(){ const me=myId(); return me?toPlan(me).length:0; };
 
 /* Dentro de la ficha del partido */

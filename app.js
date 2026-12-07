@@ -766,7 +766,7 @@ function vHoy(){
   const score=m=>(st[m.a].pos+st[m.b].pos)+Math.abs(probA(m.a,m.b)-.5)*10-(m.date&&m.date>=today()?3:0);
   const star=pend.slice().sort((x,y)=>score(x)-score(y))[0] || jm.find(m=>result(m));
   const M=mvp();
-  let h=lineup()+(typeof nextCard==="function"?nextCard():"")+(typeof xAlerts==="function"?xAlerts():"");
+  let h=lineup()+(typeof nextCard==="function"?nextCard():"");
   if(live.length) h+=`<h2>En directo</h2><div class="grid2">${live.map(m=>`<div>${poster(m,{wide:live.length===1})}<div style="margin-top:8px">${scoreboard(m)}</div></div>`).join("")}</div>`;
   if(star) h+=`<h2>${live.length?"Próximo gran partido":"El partido de la jornada"}</h2>${poster(star,{wide:true})}`;
   if(!live.length&&window.Cronica) h+=Cronica.feedHTML();
@@ -774,6 +774,7 @@ function vHoy(){
     h+=`<div class="tl-head"><h2>Jornada ${J}</h2><span>${fmtD(w[0])} – ${fmtD(w[1])}</span></div>
       <p class="sub">${jm.filter(m=>m.auto).length?"✦ La IA ha fijado las fechas con las agendas de cada pareja. Si alguno no puede, toca el partido y lo mueve.":"Toca un partido para ver la previa, pronosticar o llevar el marcador."}</p>
       ${timeline(jm,me)}${nd.length?`<div class="mlist" style="margin-top:10px">${nd.map(matchRow).join("")}</div>`:""}`; }
+  h+=(typeof xAlerts==="function"?xAlerts():"");
   h+=`<div class="grid2" style="margin-top:28px">
     <div><h2 style="margin-top:0">Clasificación</h2>${miniTable(standings().slice(0,5))}<div class="btnrow"><button class="btn ghost" data-tab="clasificacion">Ver tabla completa</button></div></div>
     <div><h2 style="margin-top:0">MVP</h2>${M.jornada?award(M.jornada.id,`MVP de la jornada ${M.jornada.j}`,`+${M.jornada.d.toFixed(0)} de rendimiento`,"gold"):`<div class="empty">El MVP aparece en cuanto haya resultados.</div>`}
