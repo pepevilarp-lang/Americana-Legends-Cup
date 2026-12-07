@@ -10,9 +10,10 @@ Al terminar, si hay TLC_CALLBACK, avisa a TLC (POST con {match, job, summary}).
 import json, os, threading, uuid, urllib.request
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from tlcvision.pipeline import analyze
+from tlcvision import cameras as K
 
 app = FastAPI(title="TLC Vision")
-DATA = os.environ.get("TLC_DATA", "/data"); YOLO = os.environ.get("TLC_YOLO")
+DATA = os.environ.get("TLC_DATA", "/data"); YOLO = os.environ.get("TLC_YOLO"); POSE = os.environ.get("TLC_POSE"); CAMS = os.environ.get("TLC_CAMERAS")
 JOBS = {}
 
 def _auth(k):
@@ -21,7 +22,11 @@ def _auth(k):
 def _run(job, path, match, doubles, calib):
     out = os.path.join(DATA, job); JOBS[job]["status"] = "running"
     try:
-        s, _ = analyze(path, out, doubles=doubles, yolo=YOLO, calib=calib)
+        cam = None
+        if calib is None and CAMS:                     # cámara fija registrada → su calibración
+            cam, calib, _ = K.identify(CAMS, K.sample(path))
+        s, _ = analyze(path, out, doubles=doubles, yolo=YOLO, calib=calib, pose=POSE)
+        s["camera"] = cam
         JOBS[job].update(status="done", summary=s)
         cb = os.environ.get("TLC_CALLBACK")
         if cb:
@@ -31,7 +36,7 @@ def _run(job, path, match, doubles, calib):
         JOBS[job].update(status="error", error=str(e)[:300])
 
 @app.get("/health")
-def health(): return {"ok": True, "players": bool(YOLO)}
+def health(): return {"ok": True, "players": bool(YOLO), "pose": bool(POSE), "cameras": bool(CAMS)}
 
 @app.post("/jobs")
 async def create(video: UploadFile = File(...), match: str = Form(...), doubles: bool = Form(False), calib: str = Form(None), x_tlc_key: str = Header(None)):

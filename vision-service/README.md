@@ -6,20 +6,27 @@ Partes del diseño vienen de [Tennis-Vision](https://github.com/HarshTomar1234/T
 - `tlcvision/third_party/rally_decode.py`, copiado sin cambios: gramática del peloteo resuelta con Viterbi.
 - La idea del filtro de pista válida («las líneas están sobre pintura»).
 
+De [philippdubach/tennis-vision](https://github.com/philippdubach/tennis-vision) (MIT): la idea de probar un golpe con la **muñeca** (velocidad × cercanía a la bola), en `tlcvision/pose.py`.
+De [CourtCheck](https://github.com/AggieSportsAnalytics/CourtCheck) (sin licencia: solo ideas, ningún código): **reconocer la cámara fija** por el fondo y reutilizar su calibración (`tlcvision/cameras.py`), y usar las **marcas de tiempo del vídeo** en vez de fotograma/fps.
+
 Análisis completo: `../docs/TENNIS_VISION_ANALISIS.md`.
 
 ## Uso
 
 ```bash
 pip install -r requirements.txt
-python -m tlcvision analyze partido.mp4 --out salida/ [--yolo yolov8n.pt] [--doubles] [--calib calib.json] [--annotate]
+python -m tlcvision analyze partido.mp4 --out salida/ [--yolo yolov8n.pt] [--pose yolov8n-pose.pt] [--doubles] \
+       [--calib calib.json | --cameras cameras.json] [--annotate]
 # salida/events.jsonl · salida/summary.json · salida/evidence/*.jpg · salida/annotated.mp4
+
+# cámara fija del club: se calibra UNA vez y después se reconoce sola en cada vídeo
+python -m tlcvision register-camera prueba_pista1.mp4 --name pista1 --calib calib_pista1.json --cameras cameras.json
 ```
 
 Servicio web (contenedor con GPU de pago por uso o cualquier servidor):
 
 ```bash
-docker build -t tlc-vision . && docker run -p 8080:8080 -e TLC_VISION_KEY=… -v $PWD/models:/app/models tlc-vision
+docker build -t tlc-vision . && docker run -p 8080:8080 -e TLC_VISION_KEY=… [-e TLC_POSE=/app/models/yolov8n-pose.pt] [-e TLC_CAMERAS=/app/models/cameras.json] -v $PWD/models:/app/models tlc-vision
 # POST /jobs (video, match, doubles, calib) → {job}   ·   GET /jobs/{job} → estado + eventos
 ```
 
@@ -53,6 +60,20 @@ Revisión a ojo de los fotogramas de prueba:
 - **Vídeo 4:** 3 de los 4 eventos son correctos (bote antes de la derecha y dos golpes). El cuarto «bote» es en realidad la bola en la raqueta.
 - **Vídeo 3:** aproximadamente la mitad de los golpes y botes son correctos. Varios «botes» son en realidad la bola en la raqueta, y hay un «fuera» falso. Ese «fuera» sale con confianza baja, así que el sistema **no concede el punto**.
 
+### Con postura (`--pose`, diciembre 2026)
+
+Revisando a ojo cada golpe en vídeo 3 y 4 (recortes ±4 fotogramas):
+
+| Golpes con confianza media o alta | Sin postura | Con postura |
+|---|---|---|
+| Correctos / revisados | 2 de 6 | 4 de 5 |
+| Bote previo al saque tomado por golpe (v3) | 0,85 → se apuntaba solo | 0,55 → se pregunta |
+| Coste extra en CPU | — | 6 s (v3), 2 s (v4) |
+
+Ojo: **son 11 casos**, y las reglas de `pose.logit` se ajustaron con esos mismos casos. Es una mejora real en estos clips, no una cifra de precisión. Los botes siguen mal por otra causa: el detector de bola confunde la **cabeza de la raqueta** con la bola (v3 f248, f259, f324). Eso no lo arregla la postura; lo arregla un detector neuronal entrenado (punto 1).
+
+Las cámaras fijas no se han podido validar con vídeo real (todos los clips son a mano): con ellos el reconocimiento dice «no reconocida», que es lo correcto.
+
 Lo que más falla, por orden:
 1. **La bola en el campo contrario** (2–3 píxeles en estos vídeos). Hace falta un detector neuronal entrenado con nuestros vídeos (TrackNet propio) y más resolución.
 2. **Cámara en mano**: el filtro de pista detecta los movimientos fuertes y deja de medir, pero la cámara tiene que ir fija.
@@ -62,6 +83,8 @@ Lo que más falla, por orden:
 
 ```bash
 PYTHONPATH=. python3 tests/test_referee.py                     # reglas del árbitro
+PYTHONPATH=. python3 tests/test_pose.py                        # reglas de postura (con los casos reales medidos)
+PYTHONPATH=. python3 tests/test_cameras.py                     # reconocimiento de cámara fija
 TLC_VIDEO=partido.mp4 PYTHONPATH=. python3 tests/test_real_video.py   # vídeo real: formato y «ningún ganador sin pruebas»
 ```
 
@@ -69,7 +92,8 @@ TLC_VIDEO=partido.mp4 PYTHONPATH=. python3 tests/test_real_video.py   # vídeo r
 
 Cada análisis deja, por evento, el **fotograma de prueba** (`evidence/`), la trayectoria, la confianza y el motivo. En TLC cada decisión queda registrada en el partido (`ai.log`): propuesta, confirmación o corrección. Así se forma el dataset:
 
-1. **Etiquetas**: lo que los jugadores confirman o corrigen (quién ganó, falta sí/no).
+1. **Etiquetas**: lo que los jugadores confirman o corrigen (quién ganó, falta sí/no). Es la versión TLC del «reconciliador» de philippdubach/tennis-vision, que en la tele lee el marcador por OCR para saber si un saque fue ace o doble falta: aquí el marcador lo ponen los jugadores en la app, así que cada punto llega ya con su resultado real y sirve para etiquetar el peloteo sin trabajo extra.
 2. **Imágenes**: los fotogramas de prueba más los vecinos; las posiciones de bola se corrigen a mano con una herramienta de etiquetado (por hacer, partiendo de `tools/label_shots.py` de Tennis-Vision).
-3. **Entrenamiento fuera de producción**: TrackNet propio (pesos nuestros, sin la restricción de «solo investigación») y reajuste de los umbrales golpe/bote.
-4. **Validación**: un modelo nuevo solo se publica si, sobre los partidos guardados, aumenta el acierto **sin** aumentar los «automáticos deshechos» (`tools/ai-eval.js`).
+3. **Cuánto hace falta**: CourtCheck reentrenó su detector de botes con **307 botes etiquetados** y pasó a 0,955 de recall (validado solo en una pista). Orden de magnitud para nosotros: 3–4 partidos etiquetados por pista para botes; la bola (TrackNet) necesita más.
+4. **Entrenamiento fuera de producción**: TrackNet propio (pesos nuestros, sin la restricción de «solo investigación») y reajuste de los umbrales golpe/bote.
+5. **Validación**: un modelo nuevo solo se publica si, sobre los partidos guardados, aumenta el acierto **sin** aumentar los «automáticos deshechos» (`tools/ai-eval.js`).
