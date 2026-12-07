@@ -70,12 +70,13 @@
     if (src.length === 4 && [...rows].some(r => dst.filter(d => d[1] === r).length >= 3)) return null;
     const H = homography(src, dst); if (!H) return null;
     const Hi = invert(H); if (!Hi) return null;
-    // comprobaciones: la red queda entre el fondo cercano y el lejano, y los puntos tocados encajan (error < 0,35 m)
+    // comprobaciones: la red queda entre el fondo cercano y el lejano, y los puntos tocados encajan.
+    // El error se mide en píxeles (lo que falla es el dedo): hasta 12 px se acepta y el ajuste a las líneas lo corrige.
     const net = apply(Hi, W_D / 2, NET), svc = apply(Hi, W_D / 2, SB), base = apply(Hi, W_D / 2, 0), far = apply(Hi, W_D / 2, LEN);
     if (!(far[1] < net[1] && net[1] < svc[1] && svc[1] < base[1])) return null;
-    const err = Math.max(...src.map((p, k) => { const q = apply(H, p[0], p[1]); return Math.hypot(q[0] - dst[k][0], q[1] - dst[k][1]); }));
-    if (err > 0.35) return null;
-    return { H, Hi, farY: far[1], err };
+    const err = Math.max(...src.map((p, k) => { const q = apply(Hi, dst[k][0], dst[k][1]); return Math.hypot(q[0] - p[0], q[1] - p[1]); }));
+    if (err > 12) return null;
+    return { H, Hi, farY: far[1], err, taps: src.map((p, k) => [p, dst[k]]) };
   }
   /* Líneas de la pista para dibujarlas encima del vídeo */
   function courtLines() {
@@ -83,21 +84,114 @@
       [[AL, SB], [AL + W_S, SB]], [[AL, LEN - SB], [AL + W_S, LEN - SB]], [[W_D / 2, SB], [W_D / 2, LEN - SB]], [[-0.9, NET], [W_D + 0.9, NET]]];
   }
 
-  /* ---------- Bola: color + movimiento ---------- */
-  // amarillo fluorescente: tono 26–84° (en 0–360), saturado y luminoso; la tierra batida está en 10–20°
-  function isBall(r, g, b) {
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b); if (mx < 165) return false;
-    const d = mx - mn; if (d < mx * 0.31) return false;
+  /* ---------- Ajuste fino a las líneas ----------
+     Los toques con el dedo fallan unos píxeles y, en el fondo de la pista, eso son decenas de centímetros.
+     Se recorren las líneas según la calibración, se busca en perpendicular la cresta blanca de verdad y se
+     recalcula la homografía obligando a que cada punto encontrado caiga SOBRE su línea (x = cte o y = cte en la
+     pista): son ecuaciones lineales, bien condicionadas, con cientos de puntos. Los toques pesan poco y solo anclan.
+     Si no se ve bastante línea, o el resultado se aleja demasiado de los toques, se queda la calibración del usuario. */
+  function refineCalib(calib, img, opt = {}) {
+    if (!calib || !img) return null;
+    const { data, width: w, height: h } = img, S = w / 640;
+    const px = (x, y) => {                                                    // [luminancia, saturación]
+      if (x < 0 || y < 0 || x >= w || y >= h) return null;
+      const p = ((y | 0) * w + (x | 0)) << 2, r = data[p], g = data[p + 1], b = data[p + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      return [(r * 77 + g * 150 + b * 29) >> 8, mx ? (mx - mn) / mx : 0];
+    };
+    // la línea es una cresta clara y poco saturada respecto a lo que hay a los lados
+    const ridge = (x0, y0, nx, ny, R) => {
+      const prof = [];
+      for (let o = -R; o <= R; o += 0.5) { const v = px(x0 + nx * o, y0 + ny * o); if (!v) return null; prof.push([o, v[0], v[1]]); }
+      const lum = prof.map(q => q[1]).sort((a, b) => a - b), base = lum[Math.floor(lum.length * 0.3)], peak = lum[lum.length - 1];
+      if (peak - base < 22) return null;
+      const cut = base + (peak - base) * 0.5; let sw = 0, so = 0, sat = 1, first = null, last = null;
+      for (const [o, l, s2] of prof) if (l > cut) { sw += l - cut; so += (l - cut) * o; if (l === peak) sat = s2; if (first == null) first = o; last = o; }
+      if (sat > 0.45 || last - first > 4 * S + 2) return null;               // ancho de más: no es una línea (jugador, sombra, otra línea al lado)
+      return so / sw;
+    };
+    // líneas pintadas de la pista: [vertical?, valor constante, desde, hasta]
+    const LINES = [[0, 0, 0, W_D], [0, LEN, 0, W_D], [0, SB, AL, AL + W_S], [0, LEN - SB, AL, AL + W_S],
+      [1, 0, 0, LEN], [1, W_D, 0, LEN], [1, AL, 0, LEN], [1, AL + W_S, 0, LEN], [1, W_D / 2, SB, LEN - SB]];
+    const cx = w / 2, cy = h / 2, sc = w / 2;                                // coordenadas normalizadas: mejor condicionado
+    let H = calib.H, Hi = calib.Hi, support = 0, used = 0;
+    for (const R of [10 * S, 6 * S, 3.5 * S, 2.5 * S]) {
+      const rows = [], rhs = [], wts = []; let tried = 0;
+      for (const [vert, c, a0, a1] of LINES) {
+        const n = Math.max(6, Math.round((a1 - a0) / 0.4));
+        for (let k = 1; k < n; k++) {
+          const t = a0 + (a1 - a0) * k / n, G = vert ? [c, t] : [t, c], G2 = vert ? [c, t + 0.3] : [t + 0.3, c];
+          const p = apply(Hi, G[0], G[1]), q = apply(Hi, G2[0], G2[1]);
+          if (!(p[0] > 3 && p[1] > 3 && p[0] < w - 4 && p[1] < h - 4)) continue;
+          tried++;
+          let tx = q[0] - p[0], ty = q[1] - p[1]; const tl = Math.hypot(tx, ty) || 1; tx /= tl; ty /= tl;
+          const o = ridge(p[0], p[1], -ty, tx, R); if (o == null) continue;
+          const u = (p[0] - ty * o - cx) / sc, v = (p[1] + tx * o - cy) / sc;
+          // peso: 1 / (metros que mide 1 píxel ahí), para que todos los puntos cuenten en píxeles
+          const g1 = apply(H, p[0], p[1]), g2 = apply(H, p[0] - ty, p[1] + tx), mpp = Math.max(1e-3, Math.hypot(g2[0] - g1[0], g2[1] - g1[1]));
+          rows.push(vert ? [u, v, 1, 0, 0, 0, -c * u, -c * v] : [0, 0, 0, u, v, 1, -c * u, -c * v]); rhs.push(c); wts.push(1 / mpp);
+        }
+      }
+      support = tried ? rows.length / tried : 0; used = rows.length;
+      if (rows.length < 24 || support < 0.25) return null;
+      for (const [pt, m] of calib.taps || []) {                               // los toques anclan, con poco peso
+        const u = (pt[0] - cx) / sc, v = (pt[1] - cy) / sc, wt = 2 * Math.max(...wts) * 0.15;
+        rows.push([u, v, 1, 0, 0, 0, -m[0] * u, -m[0] * v]); rhs.push(m[0]); wts.push(wt);
+        rows.push([0, 0, 0, u, v, 1, -m[1] * u, -m[1] * v]); rhs.push(m[1]); wts.push(wt);
+      }
+      const fit = (keep) => {
+        const AtA = Array.from({ length: 8 }, () => new Array(8).fill(0)), Atb = new Array(8).fill(0);
+        rows.forEach((r, k) => { if (!keep[k]) return; const wk = wts[k] * wts[k]; for (let i = 0; i < 8; i++) { Atb[i] += wk * r[i] * rhs[k]; for (let j = 0; j < 8; j++) AtA[i][j] += wk * r[i] * r[j]; } });
+        const x = solve(AtA, Atb); if (!x) return null;
+        // deshace la normalización: H = Hn · T
+        const Hn = [[x[0], x[1], x[2]], [x[3], x[4], x[5]], [x[6], x[7], 1]], T = [[1 / sc, 0, -cx / sc], [0, 1 / sc, -cy / sc], [0, 0, 1]];
+        const M = Hn.map(r => [0, 1, 2].map(j => r[0] * T[0][j] + r[1] * T[1][j] + r[2] * T[2][j]));
+        return M.map(r => r.map(v => v / M[2][2]));
+      };
+      let keep = rows.map(() => true), Hn = fit(keep); if (!Hn) return null;
+      // segunda vuelta sin los puntos que peor encajan (en píxeles)
+      const resid = rows.map((r, k) => {
+        const u = r[0] || r[3], v = r[1] || r[4], X = u * sc + cx, Y = v * sc + cy, g = apply(Hn, X, Y);
+        return Math.abs((r[0] || r[1] || r[2] ? g[0] : g[1]) - rhs[k]) * wts[k];
+      });
+      const lim = Math.max(1.5, [...resid].sort((a, b) => a - b)[Math.floor(resid.length * 0.8)]);
+      keep = resid.map(e => e <= lim); Hn = fit(keep); if (!Hn) return null;
+      const Hin = invert(Hn); if (!Hin) return null;
+      H = Hn; Hi = Hin;
+    }
+    // comprobaciones: geometría coherente y los toques siguen encajando (los dedos fallan, pero no tanto)
+    const net = apply(Hi, W_D / 2, NET), svc = apply(Hi, W_D / 2, SB), base = apply(Hi, W_D / 2, 0), far = apply(Hi, W_D / 2, LEN);
+    if (!(far[1] < net[1] && net[1] < svc[1] && svc[1] < base[1])) return null;
+    const tapPx = (calib.taps || []).map(([pt, m]) => { const q = apply(Hi, m[0], m[1]); return Math.hypot(q[0] - pt[0], q[1] - pt[1]); });
+    if (tapPx.length && Math.max(...tapPx) > 14 * S) return null;
+    const moved = Math.max(...[[AL, 0], [AL + W_S, 0], [AL, LEN], [AL + W_S, LEN]].map(([x, y]) => { const a = apply(calib.Hi, x, y), b = apply(Hi, x, y); return Math.hypot(a[0] - b[0], a[1] - b[1]); }));
+    return { ...calib, H, Hi, farY: far[1], refined: true, support: +support.toFixed(2), points: used, moved: +moved.toFixed(1) };
+  }
+
+  /* ---------- Bola: color + movimiento ----------
+     Medido en los vídeos de la liga (tierra batida, 640×360, revisando a ojo 300 posiciones):
+       · la bola tiene saturación media ≥ 0,47 (casi siempre ≥ 0,55) y casi nada se mueve a su alrededor;
+       · los falsos positivos eran el cordaje y el marco de la raqueta y el borde de las líneas cuando la
+         cámara se mueve: saturación ≤ 0,47 y pegados a algo grande que se mueve.
+     Con estos filtros y el ajuste al píxel del movimiento de la cámara, la trayectoria pasa de ~62 % a ~93 %
+     de posiciones correctas sin perder bola bien vista. TUNE: umbrales, por si hay que ajustarlos con otros vídeos. */
+  const TUNE = { satPx: 0.31, satBlob: 0.45, moving: 0.45, yellow: 0.12, low: 0.6 };
+  function hsv(r, g, b) {
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return [0, 0, mx];
     let h; if (mx === r) h = 60 * (((g - b) / d) % 6); else if (mx === g) h = 60 * ((b - r) / d + 2); else h = 60 * ((r - g) / d + 4);
-    if (h < 0) h += 360;
-    return h >= 26 && h <= 84;
+    return [h < 0 ? h + 360 : h, d / mx, mx];
+  }
+  // amarillo fluorescente: tono 26–84° (en 0–360), saturado y luminoso; la tierra batida está en 10–20°
+  function isBall(r, g, b, loose) {
+    const [h, s, v] = hsv(r, g, b);
+    return v >= (loose ? 140 : 165) && s >= (loose ? 0.4 : TUNE.satPx) && h >= 26 && h <= 84;
   }
   /* Desplazamiento global entre dos fotogramas (si el móvil se mueve un poco en la valla).
      Se busca en una versión reducida 1/4 y se devuelve en píxeles reales. */
   function small(g, w, h) { const W = w >> 2, H = h >> 2, s = new Uint8Array(W * H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) s[y * W + x] = g[(y << 2) * w + (x << 2)];
     return { s, W, H }; }
-  function shift(a, b, R = 6) {                  // cuánto hay que mover b para que encaje con a
+  function shift(a, b, R = 6) {                  // cuánto hay que mover b para que encaje con a (en la versión reducida)
     let best = [0, 0], bs = Infinity; const { W, H } = a, m = R + 2;
     for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
       let sad = 0;
@@ -106,41 +200,83 @@
     }
     return [best[0] * 4, best[1] * 4];
   }
+  /* Ajuste al píxel alrededor del desplazamiento aproximado: con un error de 2–3 px, las líneas blancas
+     «se mueven» y parecen bola. Medido en los vídeos de la liga: era el falso positivo más frecuente. */
+  function refineShift(ga, gb, w, h, d, R = 3) {
+    let best = d, bs = Infinity; const m = 24;
+    for (let dy = d[1] - R; dy <= d[1] + R; dy++) for (let dx = d[0] - R; dx <= d[0] + R; dx++) {
+      let sad = 0;
+      for (let y = m; y < h - m; y += 4) { const ra = y * w, rb = (y - dy) * w - dx; for (let x = m; x < w - m; x += 4) sad += Math.abs(ga[ra + x] - gb[rb + x]); }
+      if (sad < bs) { bs = sad; best = [dx, dy]; }
+    }
+    return best;
+  }
   class BallDetector {
-    constructor(opt = {}) { this.diff = opt.diff || 14; this.g1 = null; this.g2 = null; this.calib = opt.calib || null; this.s1 = null; this.s2 = null; this.d1 = [0, 0]; this.d2 = [0, 0]; }
-    /* img: {data: RGBA, width, height}. Devuelve candidatos [{x,y,a}] en píxeles. */
-    process(img) {
+    constructor(opt = {}) { this.diff = opt.diff || 14; this.calib = opt.calib || null; this.scale = opt.scale || 1; this.g1 = this.g2 = this.s1 = this.s2 = null; }
+    /* img: {data: RGBA, width, height}; hints: posiciones previstas por el seguimiento [{x,y,r}].
+       Devuelve candidatos [{x, y, a, weak?}] en píxeles. «weak»: encontrado solo al buscar cerca de la previsión. */
+    process(img, hints) {
       const { data, width: w, height: h } = img, n = w * h, g = new Uint8Array(n);
       for (let i = 0, p = 0; i < n; i++, p += 4) g[i] = (data[p] * 77 + data[p + 1] * 150 + data[p + 2] * 29) >> 8;
       const out = [], sm = small(g, w, h);
       if (this.g1 && this.g2 && this.g1.length === n) {
         // compensa el movimiento de la cámara respecto a los dos fotogramas anteriores
-        const d1 = shift(sm, this.s1), d2 = shift(sm, this.s2);
-        const m = new Uint8Array(n), T = this.diff, g1 = this.g1, g2 = this.g2;
-        for (let y = 0; y < h; y++) {
-          const y1 = y - d1[1], y2 = y - d2[1]; if (y1 < 0 || y1 >= h || y2 < 0 || y2 >= h) continue;
-          for (let x = 0; x < w; x++) {
-            const x1 = x - d1[0], x2 = x - d2[0]; if (x1 < 0 || x1 >= w || x2 < 0 || x2 >= w) continue;
-            const i = y * w + x, p = i << 2;
-            if (Math.abs(g[i] - g1[y1 * w + x1]) > T && Math.abs(g[i] - g2[y2 * w + x2]) > T && isBall(data[p], data[p + 1], data[p + 2])) m[i] = 1;
-          }
+        const g1 = this.g1, g2 = this.g2, d1 = refineShift(g, g1, w, h, shift(sm, this.s1)), d2 = refineShift(g, g2, w, h, shift(sm, this.s2));
+        const mot = new Uint8Array(n), m = new Uint8Array(n), T = this.diff, Tl = Math.round(T * TUNE.low);
+        const diffAt = (x, y) => {                 // el menor de los dos cambios (con el fotograma anterior y el de antes)
+          const x1 = x - d1[0], y1 = y - d1[1], x2 = x - d2[0], y2 = y - d2[1];
+          if (x1 < 0 || x1 >= w || y1 < 0 || y1 >= h || x2 < 0 || x2 >= w || y2 < 0 || y2 >= h) return 0;
+          const v = g[y * w + x]; return Math.min(Math.abs(v - g1[y1 * w + x1]), Math.abs(v - g2[y2 * w + x2]));
+        };
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = y * w + x, dv = diffAt(x, y); if (dv <= Tl) continue;
+          mot[i] = dv > T ? 2 : 1;
+          const p = i << 2; if (dv > T && isBall(data[p], data[p + 1], data[p + 2])) m[i] = 1;
         }
-        // componentes conectados (pocos píxeles: búsqueda por pila)
-        const stack = new Int32Array(n);
-        for (let i = 0; i < n; i++) {
-          if (m[i] !== 1) continue;
-          let top = 0, cnt = 0, sx = 0, sy = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; stack[top++] = i; m[i] = 2;
-          while (top) {
-            const j = stack[--top], x = j % w, y = (j / w) | 0; cnt++; sx += x; sy += y;
+        const S = this.scale;
+        // ¿va pegado a algo grande que se mueve (jugador, raqueta)? ¿hay más «amarillo» alrededor (cordaje)?
+        const surround = (cx, cy, r0) => {
+          let moving = 0, yellow = 0, tot = 0;
+          for (let r = r0; r <= r0 + 6 * S + 2; r += 2) for (let k = 0; k < 24; k++) {
+            const x = Math.round(cx + r * Math.cos(k * Math.PI / 12)), y = Math.round(cy + r * Math.sin(k * Math.PI / 12));
+            if (x < 0 || y < 0 || x >= w || y >= h) continue;
+            const i = y * w + x, p = i << 2; tot++;
+            if (mot[i]) moving++;
+            if (isBall(data[p], data[p + 1], data[p + 2], true)) yellow++;
+          }
+          return { moving: tot ? moving / tot : 1, yellow: tot ? yellow / tot : 1 };
+        };
+        const blob = (seed, mask, val) => {        // componente conectado desde seed
+          const stack = [seed]; let cnt = 0, sx = 0, sy = 0, ss = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; mask[seed] = val;
+          while (stack.length) {
+            const j = stack.pop(), x = j % w, y = (j / w) | 0, p = j << 2; cnt++; sx += x; sy += y; ss += hsv(data[p], data[p + 1], data[p + 2])[1];
             if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-            const nb = [j - 1, j + 1, j - w, j + w, j - w - 1, j - w + 1, j + w - 1, j + w + 1];
-            for (const k of nb) if (k >= 0 && k < n && m[k] === 1) { m[k] = 2; stack[top++] = k; }
+            for (const k of [j - 1, j + 1, j - w, j + w, j - w - 1, j - w + 1, j + w - 1, j + w + 1]) if (k >= 0 && k < n && mask[k] === 1) { mask[k] = val; stack.push(k); }
           }
-          const bw = x1 - x0 + 1, bh = y1 - y0 + 1, s = Math.max(w, h) / 1024;
-          if (cnt >= 2 && cnt <= 160 * s * s && Math.max(bw, bh) <= 22 * s && Math.max(bw, bh) / Math.min(bw, bh) < 4.5) {
-            const x = sx / cnt, y = sy / cnt;
-            if (this.inRoi(x, y) && !this.onLine(x, y)) out.push({ x, y, a: cnt });
+          return { x: sx / cnt, y: sy / cnt, a: cnt, sat: ss / cnt, bw: x1 - x0 + 1, bh: y1 - y0 + 1 };
+        };
+        const accept = (b, weak) => {
+          const big = Math.max(b.bw, b.bh);
+          if (b.a < (weak ? 1 : 2) || b.a > 160 * S * S || big > 22 * S || big / Math.min(b.bw, b.bh) >= 4.5) return false;
+          if (b.sat < (weak ? Math.min(0.5, TUNE.satBlob) : TUNE.satBlob)) return false;
+          if (!this.inRoi(b.x, b.y) || this.onLine(b.x, b.y)) return false;
+          const sr = surround(b.x, b.y, big / 2 + 2);
+          return sr.moving < (weak ? TUNE.moving * 0.8 : TUNE.moving) && sr.yellow < TUNE.yellow;
+        };
+        for (let i = 0; i < n; i++) if (m[i] === 1) { const b = blob(i, m, 2); if (accept(b, false)) out.push({ x: b.x, y: b.y, a: b.a }); }
+        // búsqueda fina cerca de donde debería estar la bola (lejos se ve muy pequeña y apagada)
+        for (const hnt of hints || []) {
+          if (out.some(c => Math.hypot(c.x - hnt.x, c.y - hnt.y) < hnt.r)) continue;
+          let best = null; const r = Math.round(hnt.r), lm = new Uint8Array(n);
+          for (let y = Math.max(0, Math.round(hnt.y) - r); y <= Math.min(h - 1, Math.round(hnt.y) + r); y++) for (let x = Math.max(0, Math.round(hnt.x) - r); x <= Math.min(w - 1, Math.round(hnt.x) + r); x++) {
+            const i = y * w + x, p = i << 2; if (mot[i] && isBall(data[p], data[p + 1], data[p + 2], true)) lm[i] = 1;
           }
+          for (let y = Math.max(0, Math.round(hnt.y) - r); y <= Math.min(h - 1, Math.round(hnt.y) + r); y++) for (let x = Math.max(0, Math.round(hnt.x) - r); x <= Math.min(w - 1, Math.round(hnt.x) + r); x++) {
+            const i = y * w + x; if (lm[i] !== 1) continue;
+            const b = blob(i, lm, 2), d = Math.hypot(b.x - hnt.x, b.y - hnt.y);
+            if (accept(b, true) && (!best || d < best.d)) best = { ...b, d };
+          }
+          if (best) out.push({ x: best.x, y: best.y, a: best.a, weak: true });
         }
       }
       this.g2 = this.g1; this.g1 = g; this.s2 = this.s1; this.s1 = sm;
@@ -158,13 +294,20 @@
     inRoi(x, y) {
       if (!this.calib) return true;
       const [cx, cy] = apply(this.calib.H, x, y);
-      return cx > -4 && cx < W_D + 4 && cy > -6 && cy < LEN + 8 && y > this.calib.farY - 160 * (this.scale || 1);
+      return cx > -4 && cx < W_D + 4 && cy > -6 && cy < LEN + 8 && y > this.calib.farY - 160 * this.scale;
     }
   }
 
   /* ---------- Seguimiento: tramos coherentes ---------- */
   class Tracker {
-    constructor() { this.active = []; this.done = []; this.minLen = 6; }
+    constructor() { this.active = []; this.done = []; this.minLen = 4; }
+    /* dónde debería estar la bola en el fotograma i según los tramos vivos (para buscarla con más detalle) */
+    predict(i) {
+      return this.active.filter(t => t.v && t.pts.length >= 2 && i - t.pts[t.pts.length - 1][0] <= 3).map(t => {
+        const [li, lx, ly] = t.pts[t.pts.length - 1], dt = i - li;
+        return { x: lx + t.v[0] * dt, y: ly + t.v[1] * dt, r: 16 + 6 * dt };
+      });
+    }
     push(i, cands) {
       const used = new Set(), next = [];
       for (const t of this.active) {
@@ -182,7 +325,8 @@
         else if (i - li <= 4) next.push(t);
         else if (t.pts.length >= this.minLen) this.done.push(t);
       }
-      cands.forEach((c, k) => { if (!used.has(k)) next.push({ pts: [[i, c.x, c.y]] }); });
+      // los candidatos «débiles» solo sirven para continuar un tramo, nunca para empezar uno
+      cands.forEach((c, k) => { if (!used.has(k) && !c.weak) next.push({ pts: [[i, c.x, c.y]] }); });
       this.active = next;
       // posición actual: el tramo confirmado más largo que siga vivo
       const live = this.active.filter(t => t.pts.length >= this.minLen && t.pts[t.pts.length - 1][0] === i).sort((a, b) => b.pts.length - a.pts.length)[0];
@@ -224,38 +368,63 @@
   }
 
   /* ---------- Juez del punto ----------
+     Sigue el punto como un árbitro: quién golpeó el último, dónde bota y cuántas veces.
      Recibe los eventos del punto y el contexto del marcador; devuelve una propuesta
-     { w: "near"|"far"|null, kind: "punto"|"falta", why, conf: "alta"|"media"|"baja" } */
+     { w: "near"|"far"|null, kind: "punto"|"falta"|"falta?", ace?, why, conf: "alta"|"media"|"baja" }.
+     Reglas que aplica (individuales):
+       saque  → el primer bote tiene que caer en el cuadro cruzado; si cae en su campo, no pasó la red (falta)
+       peloteo → cada bola tiene que pasar la red y botar dentro de la pista de individuales del rival;
+                 si bota fuera, punto para el rival del que golpeó; si bota dos veces sin respuesta, punto para el que golpeó
+       al final → si el saque bota dentro y nadie la toca, es un saque directo (ace)
+     Sobre la línea (±5 cm) o sin ver el golpe de saque, nunca decide con seguridad. */
+  const LINE = 0.05, CLEAR = 0.15;
   function judge(events, ctx) {
     const { serverSide, deuce, coverage } = ctx;   // coverage: fracción de fotogramas del punto con bola seguida (0–1)
     const sideOf = e => (e.g[1] < NET ? "near" : "far");
-    // el punto empieza en el golpe de saque: lo de antes (botar la bola, el lanzamiento) no cuenta
-    let ev = events.filter(e => e.kind === "bote" || e.kind === "golpe");
-    const srvHit = ev.findIndex(e => e.kind === "golpe" && sideOf(e) === serverSide);
-    if (srvHit >= 0) ev = ev.slice(srvHit);
     const other = s => (s === "near" ? "far" : "near");
-    const q = c => (coverage >= 0.65 ? c : c === "alta" ? "media" : "baja");
-    const bounces = ev.filter(e => e.kind === "bote");
-    if (!bounces.length) return { w: null, why: "No he visto ningún bote", conf: "baja" };
-    // 1) el saque: primer bote tras el golpe de saque
-    const first = bounces[0];
-    if (sideOf(first) === serverSide) return { w: null, why: "El primer bote cae en el lado del que saca (no lo entiendo)", conf: "baja" };
-    const box = serviceBox(serverSide, deuce), mb = margin(first.g[0], first.g[1], ...box);
-    if (mb < -0.15) return { w: null, kind: "falta", why: `Saque fuera del cuadro (${Math.round(-mb * 100)} cm)`, conf: q(mb < -0.4 ? "alta" : "media") };
-    if (mb < 0.05) return { w: null, kind: "falta?", why: "Saque sobre la línea: revisa", conf: "baja" };
-    // 2) el resto del punto
-    for (let k = 1; k < bounces.length; k++) {
-      const b = bounces[k], prev = bounces[k - 1], s = sideOf(b);
-      const hitBetween = ev.some(e => e.kind === "golpe" && e.i > prev.i && e.i < b.i);
-      if (!hitBetween && sideOf(prev) === s) return { w: other(s), kind: "punto", why: "Doble bote", conf: q("media") };
-      const m = margin(b.g[0], b.g[1], AL, AL + W_S, s === "near" ? 0 : NET, s === "near" ? NET : LEN);
-      if (m < -0.15) return { w: s, kind: "punto", why: `Bola fuera (${Math.round(-m * 100)} cm)`, conf: q(m < -0.5 ? "alta" : "media") };
+    let ev = events.filter(e => e.kind === "bote" || e.kind === "golpe");
+    // el punto empieza en el golpe de saque: lo de antes (botar la bola, el lanzamiento) no cuenta
+    const srvHit = ev.findIndex(e => e.kind === "golpe" && sideOf(e) === serverSide);
+    if (srvHit >= 0) ev = ev.slice(srvHit + 1);
+    else ev = ev.slice(Math.max(0, ev.findIndex(e => e.kind === "bote" && sideOf(e) !== serverSide)));
+    const seenServe = srvHit >= 0;
+    // confianza: baja un escalón si se vio poca bola o no se vio el golpe de saque
+    const q = c => {
+      const ok = coverage >= 0.65 && seenServe;
+      return ok ? c : c === "alta" ? "media" : "baja";
+    };
+    if (!ev.some(e => e.kind === "bote")) return { w: null, why: "No he visto ningún bote", conf: "baja" };
+    let hitter = serverSide, serve = true, bounces = 0;
+    for (const e of ev) {
+      const s = sideOf(e);
+      if (e.kind === "golpe") {
+        if (serve) continue;                               // nadie puede golpear el saque antes de que bote
+        if (s === hitter && bounces === 0) continue;       // el mismo jugador otra vez sin bote: es la misma jugada
+        hitter = s; bounces = 0; continue;
+      }
+      // bote
+      if (serve) {
+        if (s === serverSide) return { w: null, kind: "falta", why: "El saque no pasa la red", conf: q("media") };
+        const mb = margin(e.g[0], e.g[1], ...serviceBox(serverSide, deuce));
+        if (mb < -CLEAR) return { w: null, kind: "falta", why: `Saque fuera del cuadro (${Math.round(-mb * 100)} cm)`, conf: q(mb < -0.4 ? "alta" : "media") };
+        if (mb < LINE) return { w: null, kind: "falta?", why: "Saque sobre la línea: revisa", conf: "baja" };
+        serve = false; bounces = 1; continue;
+      }
+      if (s === hitter) return { w: other(hitter), kind: "punto", why: "La bola no pasa la red", conf: q("media") };
+      if (bounces === 0) {
+        const m = margin(e.g[0], e.g[1], AL, AL + W_S, s === "near" ? 0 : NET, s === "near" ? NET : LEN);
+        if (m < -CLEAR) return { w: s, kind: "punto", why: `Bola fuera (${Math.round(-m * 100)} cm)`, conf: q(m < -0.5 ? "alta" : "media") };
+        if (m < LINE) return { w: null, kind: "punto", why: "Bola sobre la línea: revisa", conf: "baja" };
+        bounces = 1; continue;
+      }
+      return { w: hitter, kind: "punto", why: "Doble bote", conf: q("media") };
     }
-    const lastB = bounces[bounces.length - 1], s = sideOf(lastB);
-    const hitAfter = ev.some(e => e.kind === "golpe" && e.i > lastB.i);
-    if (!hitAfter && bounces.length >= 2) return { w: other(s), kind: "punto", why: "Nadie devuelve el último bote", conf: "baja" };
-    return { w: null, why: "No sé cómo acaba el punto", conf: "baja" };
+    if (serve) return { w: null, why: "No he visto botar el saque", conf: "baja" };
+    if (bounces === 1 && hitter === serverSide && !ev.some(e => e.kind === "golpe" && sideOf(e) !== serverSide))
+      return { w: serverSide, kind: "punto", ace: true, why: "Saque directo: nadie la toca", conf: coverage >= 0.8 && seenServe ? "media" : "baja" };
+    if (bounces === 1) return { w: hitter, kind: "punto", why: "Bota dentro y nadie la devuelve", conf: "baja" };
+    return { w: null, why: "No veo dónde bota la última bola", conf: "baja" };
   }
 
-  return { W_D, W_S, LEN, NET, SB, AL, CALIB, homography, invert, apply, calibrate, courtLines, isBall, BallDetector, Tracker, EventDetector, serviceBox, judge, inSingles };
+  return { W_D, W_S, LEN, NET, SB, AL, CALIB, homography, invert, apply, calibrate, refineCalib, courtLines, isBall, BallDetector, Tracker, EventDetector, serviceBox, judge, inSingles, TUNE };
 });

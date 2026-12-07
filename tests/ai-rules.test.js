@@ -91,4 +91,31 @@ t("presión: bola de set y de partido", () => {
   assert.strictEqual(R.pressure(s).kind, "partido");
 });
 t("no admite datos sin saque inicial", () => { assert.throws(() => R.create({})); });
+t("tie-break: cambio de lado cada 6 puntos y al acabar el set (13 juegos)", () => {
+  let s = games(R.create({ first: "a", near: "a" }), "abababababab");     // 6-6: 12 juegos, mismo lado que al empezar
+  const n0 = s.near;
+  s = pts(s, "abab"); assert.strictEqual(s.near, n0);
+  s = pts(s, "ab"); assert.strictEqual(s.near, R.O(n0));                  // 6 puntos
+  s = pts(s, "aaaaa"); assert.strictEqual(s.sets.length, 1);              // 8-3 → set; 13 juegos: cambio
+  assert.strictEqual(s.near, n0);
+});
+t("7-5: con 5-5 hay que llegar a 7", () => {
+  let s = games(R.create({ first: "a", near: "a" }), "ababababab");
+  s = games(s, "a"); assert.strictEqual(s.sets.length, 0);
+  s = games(s, "a"); assert.deepStrictEqual(s.sets[0], { a: 7, b: 5 });
+});
+t("super tie-break: saque 1-2-2 y cambio cada 6 puntos", () => {
+  let s = games(R.create({ first: "a", near: "a" }), "aaaaaa"); s = games(s, "bbbbbb");
+  const f = R.server(s), n0 = s.near;
+  s = pts(s, "a"); assert.strictEqual(R.server(s), R.O(f));
+  s = pts(s, "aaaaa"); assert.strictEqual(s.near, R.O(n0));
+});
+t("bola de break para el que resta", () => {
+  let s = pts(R.create({ first: "a", near: "a" }), "bbb");
+  assert.deepStrictEqual(R.pressure(s), { w: "b", kind: "break" });
+});
+t("ace cuenta para el que saca", () => {
+  const s = R.point(R.create({ first: "b", near: "a" }), "b", { ace: true });
+  assert.strictEqual(s.stats.b.aces, 1); assert.strictEqual(s.stats.b.srvWon, 1);
+});
 console.log(n + " pruebas del motor de reglas superadas");
