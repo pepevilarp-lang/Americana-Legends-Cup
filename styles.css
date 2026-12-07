@@ -1554,3 +1554,5 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
   background:linear-gradient(180deg,#FFF6DD 0%,#F3E2B6 45%,#D9B56A 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
   filter:drop-shadow(0 4px 0 rgba(6,23,63,.55)) drop-shadow(0 0 26px rgba(243,198,78,.45))}
 .onb-trophy .tlc-word{font-size:64px;margin-bottom:4px}
+/* Pantallas grandes (ordenador, monitores 2K/4K): todo escala con --dz */
+html.dz header.top,html.dz nav.tabs,html.dz main#view,html.dz footer.dx-foot,html.dz .sheet,html.dz .gate-box,html.dz .gate-crowd,html.dz .onb-card,html.dz .agw-box{zoom:var(--dz)}

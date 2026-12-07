@@ -22,6 +22,9 @@
 <link rel="stylesheet" href="agenda.css">
 </head>
 <body>
+<script>/* Pantallas grandes: la app se amplía para llenar la pantalla en vez de quedarse en una columna pequeña */
+(function(){ function f(){ var w=innerWidth, z=w>1280?Math.min(w/1240,3):1; document.documentElement.style.setProperty("--dz",z.toFixed(3)); document.documentElement.classList.toggle("dz",z>1); document.documentElement.style.setProperty("--rs",Math.max(.5,Math.min(innerHeight/960,innerWidth/540)).toFixed(3)); }
+f(); addEventListener("resize",f); })();</script>
 <header class="top"><div class="top-in">
   <div class="logo"><span class="ball" aria-hidden="true"></span><b>Legends Cup<small>Americana · Vol. 1 · 2026–27</small></b></div>
   <div class="jinfo"><div id="jchip"></div><div class="sync" id="sync"><i></i><span>Conectando…</span></div></div>
