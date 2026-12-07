@@ -49,7 +49,7 @@ function autoFix(saved, today, ag = {}) {
       busy: bz, prefTime: AC.prefTimes(dated, m.a, m.b), hist, skip: why === "move" ? [m.date] : [] });
     if (!s) return;
     [m.a, m.b].forEach(pid => { busy[pid] = (busy[pid] || []).filter(d => d !== m.date); busy[pid].push(s.date); });
-    out.push({ id: m.id, a: m.a, b: m.b, j: m.j, date: s.date, time: s.time, byHistory: !!s.byHistory, hist: !!s.hist,
+    out.push({ id: m.id, a: m.a, b: m.b, j: m.j, date: s.date, time: s.time, byHistory: !!s.byHistory, hist: !!s.hist, blind: !!s.blind, byAgendaOf: s.byAgendaOf || "",
       moved: why === "move", from: why === "move" ? `${m.date} ${m.time}` : "", day0: today === ws });
   });
   return out;
@@ -90,11 +90,20 @@ function buildPlan(saved, today, ag = {}) {
       add(pid, { title: `🎾 ${word} juegas`, body: `Contra ${nm(riv)}${detail(m)}. ${t ? t + " Toca para ver su informe." : "¡Suerte!"}`, tag: `daily-${today}`, url: t ? `./#scout-${riv}` : undefined }); }));
   }
   // 1·) Partidos que la app acaba de fijar: aviso a los dos
-  (ag.fixed || []).forEach(fx => [fx.a, fx.b].forEach(pid => add(pid, {
-    title: fx.moved ? "🔁 La IA ha movido tu partido" : fx.day0 ? `📅 Jornada ${fx.j}: tu partido ya tiene fecha` : "📅 La IA os ha fijado el partido",
-    body: fx.moved ? `Contra ${nm(rival(fx, pid))}: ahora ${AC.label(fx)} (antes ${AC.label(fx.from.replace(" ", "|"))}). Ya no os iba bien. Si tampoco podéis, toca y lo movemos.`
-      : `Contra ${nm(rival(fx, pid))}: ${AC.label(fx)}. ${fx.byHistory ? "Es cuando soléis jugar." : "Os va bien a los dos según vuestra agenda."} Si no podéis, toca y lo movemos.`,
-    tag: `fix-${fx.id}`, url: `./#agenda-${fx.id}` })));
+  // Un solo aviso por persona aunque la IA le haya fijado o movido varios partidos
+  const why = fx => fx.byHistory ? "Es cuando soléis jugar." : fx.blind ? "Hora típica: rellenad la agenda y la IA lo afina." : fx.byAgendaOf ? `Según la agenda de ${nm(fx.byAgendaOf)}.` : "Os va bien a los dos según vuestra agenda.";
+  const per = {}; (ag.fixed || []).forEach(fx => [fx.a, fx.b].forEach(pid => (per[pid] = per[pid] || []).push(fx)));
+  Object.entries(per).forEach(([pid, list]) => {
+    const fx = list[0];
+    if (list.length > 1) return add(pid, { title: `📅 La IA te ha fijado ${list.length} partidos`,
+      body: list.slice(0, 3).map(f => `${nm(rival(f, pid))}, ${AC.label(f)}${f.moved ? " (movido)" : ""}`).join("; ") + (list.length > 3 ? ` y ${list.length - 3} más` : "") + ". Míralos en el calendario; si no puedes alguno, tócalo y lo movemos.",
+      tag: `fix-${pid}-${today}`, url: "./#calendario" });
+    add(pid, {
+      title: fx.moved ? "🔁 La IA ha movido tu partido" : fx.day0 ? `📅 Jornada ${fx.j}: tu partido ya tiene fecha` : "📅 La IA os ha fijado el partido",
+      body: fx.moved ? `Contra ${nm(rival(fx, pid))}: ahora ${AC.label(fx)} (antes ${AC.label(fx.from.replace(" ", "|"))}). Ya no os iba bien. Si tampoco podéis, toca y lo movemos.`
+        : `Contra ${nm(rival(fx, pid))}: ${AC.label(fx)}. ${why(fx)} Si no podéis, toca y lo movemos.`,
+      tag: `fix-${fx.id}`, url: `./#agenda-${fx.id}` });
+  });
   // 1a) Encuesta sin contestar: recordatorio al día siguiente, a los 2, 4 y 7 días
   (ag.pending || []).forEach(sv => { const d = sv.days; if (![1, 2, 4, 7].includes(d) && !(d > 7 && AC.dow(today) === 1)) return;
     add(sv.playerId, { title: "🎾 Tú, tenista", body: `Tienes pendiente responder la encuesta de tu partido contra ${nm(sv.rival)}. Son 30 segundos y alimentan tu informe y tu evolución.`, tag: `sv-${today}`, url: "./#hoy" }); });
