@@ -25,7 +25,7 @@ const detail = m => `${m.time ? " a las " + m.time : ""}${m.court ? " · " + m.c
 
 /* Fijación automática (lógica pura): a partir del 2º día de la jornada (o si el partido ya va tarde),
    la app fija la fecha de los partidos sin fecha cruzando la agenda de los dos (mín. 3 franjas entre
-   semana) y las horas a las que ya han jugado antes. Nunca para hoy: siempre con un día de margen.
+   semana) y las horas a las que ya han jugado antes. Nunca para hoy: siempre con dos días de margen.
    No toca un partido si alguno de los dos ha propuesto fecha en la agenda y aún está a tiempo. */
 function autoFix(saved, today, ag = {}) {
   const avail = ag.avail || {}, plans = ag.plans || {};
