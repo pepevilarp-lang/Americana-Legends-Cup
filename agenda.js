@@ -57,11 +57,12 @@ const allMatches=()=>FIXTURE.map(f=>getMatch(f.id));
 function busyMap(exceptId){
   const b={}; allMatches().forEach(m=>{ if(m.id===exceptId||!m.date) return; [m.a,m.b].forEach(p=>{ (b[p]=b[p]||[]).push(m.date); }); }); return b;
 }
+function histMap(){ const d=allMatches().filter(x=>x.date&&x.time&&x.status!=="wo"), h={}; PLAYERS.forEach(p=>h[p.id]=AC.history(d,p.id)); return h; }
 function windowOf(m){ const f=FX[m.id]; if(!f) return null; const [s,e]=JORNADAS[f.j-1]; return {start:s,end:e,j:f.j}; }
 function plannerData(m){
   const w=windowOf(m); if(!w) return null;
   const r=AC.suggest({a:m.a,b:m.b,avA:Agenda.avail[m.a],avB:Agenda.avail[m.b],today:today(),nowHour:nowHour(),
-    winStart:w.start,winEnd:w.end,busy:busyMap(m.id),prefTime:AC.prefTimes(allMatches().filter(x=>x.time),m.a,m.b),max:4});
+    winStart:w.start,winEnd:w.end,busy:busyMap(m.id),prefTime:AC.prefTimes(allMatches().filter(x=>x.time),m.a,m.b),hist:histMap(),useHistory:true,max:4});
   return {w,r};
 }
 /* Partidos sin fecha que ya se pueden jugar (jornada en curso o aplazados) */
@@ -172,11 +173,41 @@ window.xAlerts=function(){
   </section>`+tail;
 };
 
+/* Inicio · «Tu próximo partido»: un solo bloque con la acción que toca ahora */
+window.nextCard=function(){
+  const me=myId(); if(!me) return "";
+  const t=today(), mine=FIXTURE.map(f=>getMatch(f.id)).filter(m=>m.a===me||m.b===me);
+  const riv=m=>m.a===me?m.b:m.a, head=(m,kick)=>`<div class="nx-top"><small>${kick}</small><span class="nx-j">Jornada ${m.j}</span></div>
+    <div class="nx-vs">${av(me)}<b>vs</b>${av(riv(m))}<div class="nx-name"><small>Tu rival</small><strong>${esc(P[riv(m)].name)}</strong></div></div>`;
+  const live=mine.find(m=>m.status==="live");
+  if(live) return `<section class="nx live">${head(live,"🔴 Jugando ahora")}<button class="btn ball nx-go" data-open-match="${live.id}">Llevar el marcador</button></section>`;
+  const noRes=mine.filter(m=>m.date&&m.date<=t&&!result(m)&&m.date>=AC.addDays(t,-3)).sort((x,y)=>y.date.localeCompare(x.date))[0];
+  if(noRes) return `<section class="nx">${head(noRes,"¿Cómo ha ido?")}<p class="nx-when">${esc(AC.fmtDay(noRes.date))}${noRes.time?" · "+esc(noRes.time):""}</p><button class="btn ball nx-go" data-open-match="${noRes.id}">Meter el resultado</button></section>`;
+  const next=mine.filter(m=>m.date&&m.date>=t&&!result(m)).sort((x,y)=>(x.date+(x.time||"")).localeCompare(y.date+(y.time||"")))[0];
+  if(next){ const d=AC.diff(t,next.date), when=d===0?"Hoy":d===1?"Mañana":`En ${d} días`;
+    return `<section class="nx">${head(next,`Tu próximo partido · ${when}`)}<p class="nx-when">${esc(AC.fmtDay(next.date))}${next.time?" · "+esc(next.time):""}${next.court?" · "+esc(next.court):""}</p>
+      ${next.auto?`<p class="nx-auto">📅 Fecha fijada por la app con vuestras agendas</p>`:""}
+      <div class="nx-btns"><button class="btn ball" data-x="ical" data-id="${next.id}">Añadir a mi calendario</button><button class="btn ghost" data-open-match="${next.id}">Ver la previa</button></div>
+      <button class="nx-un" data-ag-unfix="${next.id}">No podemos, cambiar fecha</button></section>`; }
+  const tp=toPlan(me)[0];
+  if(tp){ const pd=Agenda.ready&&!Agenda.blocked?plannerData(tp):null, s=pd&&pd.r.slots[0];
+    return `<section class="nx">${head(tp,"Sin fecha todavía")}
+      ${s?`<p class="nx-when">Os va bien a los dos: <b>${esc(AC.label(s))}</b></p><p class="nx-auto">Si nadie dice nada, la app os lo fija sola mañana a las 8:00.</p>
+        <div class="nx-btns"><button class="btn ball" data-ag-pick="${tp.id}" data-key="${esc(s.key)}">Me va bien, proponer</button><button class="btn ghost" data-open-match="${tp.id}">Otros huecos</button></div>`
+      :`<p class="nx-when">Aún no hay un hueco común.</p><div class="nx-btns"><button class="btn ball" data-open-match="${tp.id}">Ver huecos</button>${filled(me)?"":`<button class="btn ghost" data-ag-wizard>Mi agenda</button>`}</div>`}</section>`; }
+  return `<section class="nx calm"><div class="nx-top"><small>Todo al día</small></div><p class="nx-when">No tienes partidos pendientes. Cuando arranque tu próxima jornada, la app os buscará fecha.</p></section>`;
+};
+window.agendaBadge=function(){ const me=myId(); return me?toPlan(me).length:0; };
+
 /* Dentro de la ficha del partido */
 const openMatchPrev=window.openMatch;
 window.openMatch=function(id){
   openMatchPrev(id);
-  const m=getMatch(id); if(!Agenda.ready||Agenda.blocked||!m||!m.a||!m.b||m.date||result(m)||m.status==="live"||!FX[id]) return;
+  const m=getMatch(id), me=myId();
+  if(m&&m.date&&!result(m)&&m.status!=="live"&&me&&(m.a===me||m.b===me)&&FX[id]){
+    const sb=document.querySelector("#modal .sheet-body"); if(sb) sb.insertAdjacentHTML("afterbegin",`<div class="nx-fixed">${m.auto?"📅 Fecha fijada por la app con vuestras agendas. ":""}<button class="nx-un" data-ag-unfix="${id}">No podemos, cambiar fecha</button></div>`);
+    return; }
+  if(!Agenda.ready||Agenda.blocked||!m||!m.a||!m.b||m.date||result(m)||m.status==="live"||!FX[id]) return;
   const h3=[...document.querySelectorAll("#modal .sheet-body h3")].find(x=>/Gestionar partido/.test(x.textContent));
   const html=`<h3 style="margin-top:16px">🗓️ Agenda inteligente</h3>${planner(m,{compact:true})}`;
   if(h3) h3.insertAdjacentHTML("beforebegin",html); else { const sb=document.querySelector("#modal .sheet-body"); if(sb) sb.insertAdjacentHTML("beforeend",html); }
@@ -185,10 +216,11 @@ function refreshModal(){ if(S.modal&&document.getElementById("modal").innerHTML)
 
 /* ---------- Asistente de 3 preguntas ---------- */
 let WZ=null;
-function openWizard(){
+function openWizard(forced){
   const me=myId(); if(!me){ toast("Primero elige quién eres"); return; }
+  if(document.getElementById("agw")) return;
   const cur=Agenda.avail[me]||{};
-  WZ={step:0,days:new Set(cur.days||[]),wk:new Set(cur.wk||[]),we:new Set(cur.we||[]),marks:{...(cur.marks||{})}};
+  WZ={step:0,forced:!!forced,days:new Set(cur.days||[]),wk:new Set(cur.wk||[]),we:new Set(cur.we||[]),marks:{...(cur.marks||{})}};
   const el=document.createElement("div"); el.id="agw"; el.setAttribute("role","dialog"); el.setAttribute("aria-modal","true"); el.setAttribute("aria-label","Tu agenda");
   document.body.appendChild(el); document.body.classList.add("agw-on"); drawWizard();
 }
@@ -198,14 +230,18 @@ function drawWizard(){
   const s=WZ.step, steps=3;
   const dots=`<div class="agw-dots">${[0,1,2].map(i=>`<i class="${i<=s?"on":""}"></i>`).join("")}</div>`;
   let h="";
+  const wkDays=[...WZ.days].filter(d=>d>=1&&d<=5).length, wkN=wkDays*WZ.wk.size, MIN=AC.MIN_WEEK;
+  const must=WZ.forced?`<div class="agw-must">📌 Obligatorio para jugar la liga: mínimo <b>${MIN} franjas distintas entre semana</b>. Con eso la app os fija los partidos sola.</div>`:"";
   if(s===0){
-    h=`<small class="agw-k">Pregunta 1 de 3</small><h2>¿Qué días sueles poder jugar?</h2><p>Lo normal de una semana cualquiera. Luego podrás marcar excepciones.</p>
+    h=`${must}<small class="agw-k">Pregunta 1 de 3</small><h2>¿Qué días sueles poder jugar?</h2><p>Lo normal de una semana cualquiera. Incluye al menos un día entre semana.</p>
       <div class="agw-days">${WEEK.map(d=>`<button class="agw-day ${WZ.days.has(d)?"on":""}" data-agw-day="${d}" aria-pressed="${WZ.days.has(d)}"><b>${LETTER[d]}</b><span>${AC.DIAS[d]}</span></button>`).join("")}</div>
       <div class="agw-quick"><button data-agw-preset="wk">Entre semana</button><button data-agw-preset="we">Fines de semana</button><button data-agw-preset="all">Cualquier día</button></div>`;
   } else if(s===1){
     const hasWk=[...WZ.days].some(d=>d>=1&&d<=5), hasWe=WZ.days.has(0)||WZ.days.has(6);
     const row=(g,title)=>`<div class="agw-row"><b>${title}</b><div class="agw-fr">${FR.map(f=>`<button class="agw-f ${WZ[g].has(f.k)?"on":""}" data-agw-f="${g}:${f.k}" aria-pressed="${WZ[g].has(f.k)}"><span>${f.label}</span><small>${f.hint}</small></button>`).join("")}</div></div>`;
-    h=`<small class="agw-k">Pregunta 2 de 3</small><h2>¿A qué horas?</h2><p>Marca todas las franjas que te suelan encajar.</p>${hasWk?row("wk","Entre semana"):""}${hasWe?row("we","Fin de semana"):""}`;
+    h=`<small class="agw-k">Pregunta 2 de 3</small><h2>¿A qué horas?</h2><p>Marca todas las franjas que te suelan encajar.</p>
+      <div class="agw-count ${wkN>=MIN?"ok":""}"><b>${wkN}</b> de ${MIN} franjas entre semana como mínimo<small>${wkDays} día${wkDays===1?"":"s"} × ${WZ.wk.size} franja${WZ.wk.size===1?"":"s"}${wkN<MIN?` · añade ${wkDays<2?"más días o ":""}más franjas`:" ✓"}</small></div>
+      ${hasWk?row("wk","Entre semana"):""}${hasWe?row("we","Fin de semana"):""}`;
   } else {
     const t=today(), dowT=AC.dow(t), monday=AC.addDays(t,-((dowT+6)%7)), cells=[];
     const myDates=new Set(allMatches().filter(m=>m.date&&(m.a===myId()||m.b===myId())).map(m=>m.date));
@@ -216,8 +252,8 @@ function drawWizard(){
       <div class="agw-cal"><div class="agw-wd">${WEEK.map(d=>`<span>${LETTER[d]}</span>`).join("")}</div><div class="agw-grid">${cells.join("")}</div></div>
       <div class="agw-legend"><span class="usual">Habitual</span><span class="no">No puedo</span><span class="si">Puedo seguro</span></div>`;
   }
-  const can = s===0?WZ.days.size>0 : s===1?(WZ.wk.size+WZ.we.size)>0 : true;
-  el.innerHTML=`<div class="agw-box"><button class="agw-x" data-agw-close aria-label="Cerrar">×</button>${dots}<div class="agw-body">${h}</div>
+  const can = s===0?wkDays>0 : s===1?wkN>=MIN : true;
+  el.innerHTML=`<div class="agw-box">${WZ.forced?"":`<button class="agw-x" data-agw-close aria-label="Cerrar">×</button>`}${dots}<div class="agw-body">${h}</div>
     <div class="agw-nav">${s>0?`<button class="btn ghost" data-agw-back>Atrás</button>`:"<span></span>"}<button class="btn ball" data-agw-next ${can?"":"disabled"}>${s<steps-1?"Siguiente":"Guardar mi agenda"}</button></div></div>`;
 }
 async function finishWizard(){
@@ -230,7 +266,7 @@ async function finishWizard(){
   const pend=toPlan(me), found=pend.map(m=>plannerData(m)).filter(Boolean).filter(x=>x.r.status==="ok").length;
   const el=document.getElementById("agw");
   if(el) el.innerHTML=`<div class="agw-box agw-done"><div class="agw-check">✓</div><h2>¡Agenda lista!</h2>
-    <p>${pend.length?(found?`Ya hay hueco común en ${found} de tus ${pend.length} partido${pend.length>1?"s":""} por cuadrar.`:"Ahora toca que tus rivales rellenen la suya: les puedes avisar desde tu partido."):"Cuando tengas un partido por cuadrar, la app te propondrá los huecos."}</p>
+    <p>La app cruzará tu agenda con la de cada rival y os fijará los partidos sola, con un día de margen. ${pend.length?(found?`Ya hay hueco común en ${found} de tus ${pend.length} partido${pend.length>1?"s":""} por cuadrar.`:"Ahora toca que tus rivales rellenen la suya: les puedes avisar desde tu partido."):"Cuando tengas un partido por cuadrar, la app te propondrá los huecos."}</p>
     <button class="btn ball" data-agw-close>${pend.length?"Ver propuestas":"Hecho"}</button></div>`;
   celebrate();
 }
@@ -240,7 +276,7 @@ document.addEventListener("click",async e=>{
   const t=e.target;
   if(t.closest("[data-ag-wizard]")){ e.preventDefault(); openWizard(); return; }
   if(document.getElementById("agw")){
-    if(t.closest("[data-agw-close]")||t.id==="agw"){ closeWizard(); Store.bump(); return; }
+    if(t.closest("[data-agw-close]")||(t.id==="agw"&&!(WZ&&WZ.forced))){ closeWizard(); Store.bump(); return; }
     const d=t.closest("[data-agw-day]"); if(d){ const v=+d.dataset.agwDay; WZ.days.has(v)?WZ.days.delete(v):WZ.days.add(v); drawWizard(); return; }
     const p=t.closest("[data-agw-preset]"); if(p){ const k=p.dataset.agwPreset; WZ.days=new Set(k==="wk"?[1,2,3,4,5]:k==="we"?[6,0]:[0,1,2,3,4,5,6]); drawWizard(); return; }
     const f=t.closest("[data-agw-f]"); if(f){ const [g,k]=f.dataset.agwF.split(":"); WZ[g].has(k)?WZ[g].delete(k):WZ[g].add(k); drawWizard(); return; }
@@ -271,6 +307,14 @@ document.addEventListener("click",async e=>{
     return;
   }
   const ask=t.closest("[data-ag-ask]"); if(ask){ askRival(ask.dataset.agAsk); return; }
+  const uf=t.closest("[data-ag-unfix]");
+  if(uf){
+    const mid=uf.dataset.agUnfix, me=myId(), m=getMatch(mid); if(!me||(m.a!==me&&m.b!==me)){ toast("Solo pueden cambiarla los dos jugadores"); return; }
+    if(!uf.classList.contains("sure")){ uf.classList.add("sure"); uf.textContent="¿Seguro? Toca otra vez"; setTimeout(()=>{ uf.classList.remove("sure"); uf.textContent="No podemos, cambiar fecha"; },4000); return; }
+    const base={...(Store.matches[mid]||{})};
+    if(await Store.setMatch(mid,{...base,date:"",time:"",auto:false})){ toast(`Fecha anulada. Avisamos a ${nm(m.a===me?m.b:m.a)} y os buscamos otro hueco`); Store.bump(); refreshModal(); }
+    return;
+  }
 });
 
 /* ---------- Ventana de bienvenida: «Mira aquí… olvida los aplazamientos» ----------
@@ -300,7 +344,13 @@ function maybePopup(){
   document.body.appendChild(el); document.body.classList.add("agw-on");
   return true;
 }
-const popIv=setInterval(()=>{ if(maybePopup()) clearInterval(popIv); },1500);
+/* Agenda obligatoria: quien no tenga 3 franjas entre semana no puede seguir sin rellenarla */
+function maybeForce(){
+  const me=myId(); if(!me||!(Store.member||Store.local)||!Agenda.ready||Agenda.blocked||AC.complete(Agenda.avail[me])) return;
+  if(document.getElementById("gate")||document.getElementById("recap")||document.getElementById("agw")||document.getElementById("survey")||document.querySelector(".onb,#onb")) return;
+  openWizard(true);
+}
+setInterval(maybeForce,1500);
 document.addEventListener("click",e=>{
   const p=document.getElementById("agp"); if(!p) return;
   if(e.target.closest("[data-agp-go]")){ p.remove(); document.body.classList.remove("agw-on"); openWizard(); }

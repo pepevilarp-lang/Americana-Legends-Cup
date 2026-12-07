@@ -23,6 +23,33 @@ const DIAS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"], MES = ["ene", 
 const fmtDay = s => { const [y, m, d] = s.split("-").map(Number); return `${DIAS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${MES[m - 1]}`; };
 const detail = m => `${m.time ? " a las " + m.time : ""}${m.court ? " · " + m.court : ""}`;
 
+/* Fijación automática (lógica pura): a partir del 2º día de la jornada (o si el partido ya va tarde),
+   la app fija la fecha de los partidos sin fecha cruzando la agenda de los dos (mín. 3 franjas entre
+   semana) y las horas a las que ya han jugado antes. Nunca para hoy: siempre con un día de margen.
+   No toca un partido si alguno de los dos ha propuesto fecha en la agenda y aún está a tiempo. */
+function autoFix(saved, today, ag = {}) {
+  const avail = ag.avail || {}, plans = ag.plans || {};
+  const all = FIXTURE.map(f => ({ ...f, ...(saved[f.id] || {}) }));
+  const open = m => m.status !== "done" && m.status !== "wo" && m.status !== "live";
+  const busy = {}; all.forEach(m => { if (m.date) [m.a, m.b].forEach(p => (busy[p] = busy[p] || []).push(m.date)); });
+  const dated = all.filter(m => m.date && m.time && m.status !== "wo");     // un WO no dice a qué hora suele jugar nadie
+  const hist = {}; Object.keys(NAMES).forEach(p => (hist[p] = AC.history(dated, p)));
+  const out = [];
+  // sin fecha, o con una fecha que pasó hace más de 3 días sin resultado (se quedó en el aire)
+  all.filter(m => open(m) && (!m.date || m.date < addDays(today, -3))).sort((x, y) => x.j - y.j).forEach(m => {
+    const [ws, we] = JORNADAS[m.j - 1]; if (ws > today) return;
+    if (today < addDays(ws, 1) && we >= today) return;                       // el primer día lo cuadran ellos
+    const p = plans[m.id] && plans[m.id].picks || {};
+    if ([m.a, m.b].some(pid => (p[pid] || []).some(k => k >= today))) return;  // ya están negociando en la agenda
+    const s = AC.autoPick({ a: m.a, b: m.b, avA: avail[m.a], avB: avail[m.b], today, nowHour: 8, winStart: ws, winEnd: we,
+      busy, prefTime: AC.prefTimes(dated, m.a, m.b), hist });
+    if (!s) return;
+    [m.a, m.b].forEach(pid => (busy[pid] = busy[pid] || []).push(s.date));
+    out.push({ id: m.id, a: m.a, b: m.b, j: m.j, date: s.date, time: s.time, byHistory: !!s.byHistory, hist: !!s.hist });
+  });
+  return out;
+}
+
 /* Lógica pura (se puede probar sin red): partidos guardados + agendas + fecha de hoy → un aviso por jugador */
 function buildPlan(saved, today, ag = {}) {
   const avail = ag.avail || {}, plans = ag.plans || {};
@@ -57,6 +84,10 @@ function buildPlan(saved, today, ag = {}) {
     all.filter(m => open(m) && m.date === day).forEach(m => [m.a, m.b].forEach(pid => { const riv = rival(m, pid), t = tip(m, riv);
       add(pid, { title: `🎾 ${word} juegas`, body: `Contra ${nm(riv)}${detail(m)}. ${t ? t + " Toca para ver su informe." : "¡Suerte!"}`, tag: `daily-${today}`, url: t ? `./#scout-${riv}` : undefined }); }));
   }
+  // 1·) Partidos que la app acaba de fijar: aviso a los dos
+  (ag.fixed || []).forEach(fx => [fx.a, fx.b].forEach(pid => add(pid, { title: "📅 La app os ha fijado el partido",
+    body: `Contra ${nm(rival(fx, pid))}: ${AC.label(fx)}. ${fx.byHistory ? "Es el día y la hora a los que soléis jugar." : "Os va bien a los dos según vuestra agenda."} Si no podéis, toca para cambiarlo.`,
+    tag: `fix-${fx.id}`, url: `./#agenda-${fx.id}` })));
   // 1a) Encuesta sin contestar: recordatorio al día siguiente, a los 2, 4 y 7 días
   (ag.pending || []).forEach(sv => { const d = sv.days; if (![1, 2, 4, 7].includes(d) && !(d > 7 && AC.dow(today) === 1)) return;
     add(sv.playerId, { title: "🎾 Tú, tenista", body: `Tienes pendiente responder la encuesta de tu partido contra ${nm(sv.rival)}. Son 30 segundos y alimentan tu informe y tu evolución.`, tag: `sv-${today}`, url: "./#hoy" }); });
@@ -174,8 +205,24 @@ module.exports = async (req, res) => {
       const statN = Object.fromEntries(sDocs.map(d => [d.name.split("/").pop(), d.fields && d.fields.n]));
       await Promise.all(Object.entries(rv).map(([pid, x]) => writeRv(pid, x, statN[pid] === undefined, tok)));
     } catch (_) {}
-    const plan = buildPlan(saved, today, { avail: toObj(aDocs), plans: toObj(plDocs), scout: toObj(sDocs), wxAt: (d, t) => WX.condAt(fc, d, t), evo, pending });
-    if (req.query && req.query.dry) return res.status(200).json({ today, plan });
+    // Fijación automática de fechas (en la simulación solo se enseña, no se escribe)
+    const ag0 = { avail: toObj(aDocs), plans: toObj(plDocs) };
+    const fixed = autoFix(saved, today, ag0);
+    if (!(req.query && req.query.dry)) {
+      for (const fx of [...fixed]) {
+        const fields = { date: { stringValue: fx.date }, time: { stringValue: fx.time }, auto: { booleanValue: true }, autoAt: { integerValue: String(Date.now()) }, updated: { integerValue: String(Date.now()) } };
+        const mask = Object.keys(fields).map(k => "updateMask.fieldPaths=" + k).join("&");
+        const r = await fetch(`${BASE}/matches/${encodeURIComponent(fx.id)}?${mask}`, { method: "PATCH", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" }, body: JSON.stringify({ fields }) });
+        if (!r.ok) { fixed.splice(fixed.indexOf(fx), 1); continue; }
+        const lid = "l" + Date.now() + fx.id.slice(-4);
+        await fetch(`${BASE}/log?documentId=${lid}`, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ fields: { t: { integerValue: String(Date.now()) }, who: { stringValue: "La app" }, k: { stringValue: "date" }, m: { stringValue: fx.id },
+            txt: { stringValue: `fijó ${nm(fx.a)}–${nm(fx.b)} (J${fx.j}) para ${AC.label(fx)}` } } }) }).catch(() => {});
+      }
+    }
+    fixed.forEach(fx => { saved[fx.id] = { ...(saved[fx.id] || {}), date: fx.date, time: fx.time, auto: true }; });
+    const plan = buildPlan(saved, today, { fixed, avail: toObj(aDocs), plans: toObj(plDocs), scout: toObj(sDocs), wxAt: (d, t) => WX.condAt(fc, d, t), evo, pending });
+    if (req.query && req.query.dry) return res.status(200).json({ today, fixed, plan });
     webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:liga@example.com", process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
     let sent = 0, failed = 0;
     await Promise.all(pDocs.map(async d => {
@@ -184,10 +231,11 @@ module.exports = async (req, res) => {
       try { await webpush.sendNotification(sub, JSON.stringify({ ...p, url: p.url || "./#hoy" }), { TTL: 6 * 3600, urgency: p.quiet ? "low" : "normal" }); sent++; }
       catch (e) { failed++; }
     }));
-    res.status(200).json({ today, people: Object.keys(plan).length, sent, failed });
+    res.status(200).json({ today, fixed: fixed.map(f => `${f.id} ${f.date} ${f.time}`), people: Object.keys(plan).length, sent, failed });
   } catch (e) { res.status(500).json({ error: String(e.message || e) }); }
 };
 module.exports.buildPlan = buildPlan;
+module.exports.autoFix = autoFix;
 module.exports.fsVal = fsVal;
 module.exports.accessToken = accessToken;
 module.exports.list = list;

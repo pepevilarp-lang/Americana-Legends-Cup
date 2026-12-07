@@ -42,6 +42,24 @@
     return !!(av && Array.isArray(av.days) && av.days.length && ((av.wk && av.wk.length) || (av.we && av.we.length)));
   }
 
+  /* Franjas distintas entre semana (día laborable × franja). La liga exige al menos MIN_WEEK. */
+  const MIN_WEEK = 3;
+  function weekSlots(av) {
+    if (!av || !Array.isArray(av.days)) return 0;
+    return av.days.filter(d => d >= 1 && d <= 5).length * ((av.wk && av.wk.length) || 0);
+  }
+  const complete = av => weekSlots(av) >= MIN_WEEK;
+
+  /* Historial: en qué día de la semana y franja ha jugado cada uno sus partidos con fecha y hora */
+  function history(matches, pid) {
+    const h = {};
+    (matches || []).forEach(m => {
+      if (!m || !m.date || !m.time || (m.a !== pid && m.b !== pid)) return;
+      const k = `${dow(m.date)}|${franjaOf(m.time)}`; h[k] = (h[k] || 0) + 1;
+    });
+    return h;
+  }
+
   /* Estado de un jugador en un día y franja: "sure" | "yes" | "no" | "unknown" */
   function status(av, date, f) {
     if (!filled(av)) {
@@ -80,7 +98,9 @@
     let end = late ? addDays(o.today, 14) : (o.winEnd || addDays(o.today, 14));
     const extended = !late && diff(start, end) < 1;              // casi sin margen: se mira también la semana siguiente
     if (extended) end = addDays(end, 7);
+    if (o.minDay && o.minDay > start) start = o.minDay;
     const busyA = new Set((o.busy && o.busy[o.a]) || []), busyB = new Set((o.busy && o.busy[o.b]) || []);
+    const hA = (o.hist && o.hist[o.a]) || {}, hB = (o.hist && o.hist[o.b]) || {};
     const both = [], pending = [], near = [];
     for (let d = start; d <= end; d = addDays(d, 1)) {
       if (busyA.has(d) || busyB.has(d)) continue;               // ese día uno de los dos ya juega otro partido
@@ -93,8 +113,12 @@
         if (busyA.has(addDays(d, -1)) || busyA.has(addDays(d, 1)) || busyB.has(addDays(d, -1)) || busyB.has(addDays(d, 1))) score -= 6;
         if (o.winEnd && d > o.winEnd && !late) score -= 25;      // fuera de plazo: solo si no hay otra cosa
         score += (sa === "sure" ? 12 : 0) + (sb === "sure" ? 12 : 0);
-        const slot = { date: d, f: f.k, time: pref[f.k] || f.def, key: `${d}|${pref[f.k] || f.def}`, a: sa, b: sb, outside: !!(o.winEnd && d > o.winEnd) };
+        // a esa hora y ese día de la semana ya han jugado antes: más probable que les vaya bien
+        const hk = `${dow(d)}|${f.k}`, ha = hA[hk] || 0, hb = hB[hk] || 0;
+        score += Math.min(ha, 3) * 4 + Math.min(hb, 3) * 4 + (ha && hb ? 10 : 0);
+        const slot = { date: d, f: f.k, time: pref[f.k] || f.def, key: `${d}|${pref[f.k] || f.def}`, a: sa, b: sb, outside: !!(o.winEnd && d > o.winEnd), hist: !!(ha && hb) };
         if (okA && okB) both.push({ ...slot, score: 100 + score });
+        else if (o.useHistory && ha && hb && sa !== "no" && sb !== "no") both.push({ ...slot, score: 70 + score, byHistory: true });
         else if ((okA && sb === "unknown") || (okB && sa === "unknown")) pending.push({ ...slot, score: 40 + score, waiting: okA ? o.b : o.a });
         else if (okA || okB) near.push({ ...slot, score: 10 + score, cant: okA ? o.b : o.a });
       }
@@ -123,5 +147,13 @@
   /* Texto corto para un hueco: «jue 20 nov · 18:30» */
   const label = s => `${fmtDay(s.date || s.split("|")[0])} · ${s.time || s.split("|")[1]}`;
 
-  return { FRANJAS, FK, DIAS, DIAS_C, filled, status, prefTimes, suggest, agreed, label, fmtDay, addDays, diff, dow, isWeekend, franjaOf };
+  /* Fecha que fija la app sola: el mejor hueco común (agenda + historial), con al menos un día de margen */
+  function autoPick(o) {
+    const r = suggest({ ...o, max: 1, minDay: addDays(o.today, 1), useHistory: true });
+    const s = r.slots[0];
+    if (!s || (s.outside && !r.late)) return null;
+    return s;
+  }
+
+  return { FRANJAS, FK, DIAS, DIAS_C, MIN_WEEK, weekSlots, complete, history, filled, status, prefTimes, suggest, autoPick, agreed, label, fmtDay, addDays, diff, dow, isWeekend, franjaOf };
 });

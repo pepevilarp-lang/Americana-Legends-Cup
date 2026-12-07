@@ -707,11 +707,21 @@ function award(id,label,txt,cls=""){ return `<button class="award ${cls}" data-o
 /* =====================================================================
    Vistas
    ===================================================================== */
-const TABS=[["hoy","Hoy"],["clasificacion","Clasificación"],["calendario","Calendario / Resultados"],["jugadores","Jugadores"],["h2h","Comparador H2H"],["analytics","Analytics"],["mvp","Votación MVP"],["pronosticos","Pronósticos"],["playoffs","Playoffs y premios"]];
-const S={tab:(location.hash||"#hoy").slice(1), inv:false, me:localStorage.getItem("am_me")||"", modal:null, h2a:"alvaro", h2b:"pepe", mvpJ:null};
+const TABS=[["hoy","Inicio"],["clasificacion","Clasificación"],["calendario","Partidos"],["jugadores","Jugadores"],["h2h","Cara a cara"],["analytics","Estadísticas"],["mas","Todo"],["mvp","MVP"],["pronosticos","Pronósticos"],["playoffs","Playoffs"]];
+/* Barra de abajo: 5 secciones. Lo que no cabe se agrupa en «Tabla» y «Más» con botones de sección arriba */
+const ICO={
+  inicio:'<path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  partidos:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/><circle cx="12" cy="15.5" r="2.2"/>',
+  tabla:'<path d="M5 20V11M12 20V5M19 20v-6"/>',
+  jugadores:'<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.4 6-5.4s5.4 2 6 5.4"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.3c2.4.2 4 1.9 4.5 4.7"/>',
+  mas:'<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'};
+const NAV=[["inicio","Inicio",["hoy"]],["partidos","Partidos",["calendario"]],["tabla","Tabla",["clasificacion","h2h","analytics"]],["jugadores","Jugadores",["jugadores"]],["mas","Más",["mas","mvp","pronosticos","playoffs","registro","encuestas"]]];
+const groupOf=t=>NAV.find(g=>g[2].includes(t))||NAV[4];
+const S={tab:(location.hash||"#hoy").slice(1), inv:false, me:localStorage.getItem("am_me")||"", modal:null, h2a:"alvaro", h2b:"pepe", mvpJ:null,
+  calMode:localStorage.getItem("am_calmode")||"mes", calWho:localStorage.getItem("am_calwho")||"mios", calMonth:null, calDay:null};
 if(!TABS.some(t=>t[0]===S.tab)) S.tab="hoy";
 
-const VIEWS={hoy:vHoy,calendario:vCal,clasificacion:vClas,jugadores:vJug,h2h:vH2H,analytics:vAna,mvp:vMVP,pronosticos:vPron,playoffs:vPO};
+const VIEWS={hoy:vHoy,mas:vMas,calendario:vCal,clasificacion:vClas,jugadores:vJug,h2h:vH2H,analytics:vAna,mvp:vMVP,pronosticos:vPron,playoffs:vPO};
 let queued=false;
 function schedule(){ if(queued) return; queued=true; requestAnimationFrame(()=>{queued=false; render();}); }
 let lastView="";
@@ -719,9 +729,12 @@ function render(){
   const ph=phase(), J=currentJ();
   document.getElementById("jchip").innerHTML = ph.type==="j"?`<b>Jornada ${J}</b>${fmtD(JORNADAS[J-1][0])} – ${fmtD(JORNADAS[J-1][1])} · quedan ${daysLeft(J)} días`
     : ph.type==="break"?`<b>Descanso de invierno</b>Vuelve el 1 de febrero`:`<b>Playoffs</b>Mayo 2027`;
-  const tabs=TABS.map(([k,l])=>`<button data-tab="${k}" ${S.tab===k?'aria-current="page"':""}>${l}</button>`).join("");
+  const g=groupOf(S.tab), badge=k=>{ const n=k==="partidos"&&typeof agendaBadge==="function"?agendaBadge():0; return n?`<i class="nb-badge">${n}</i>`:""; };
+  const tabs=NAV.map(([k,l,ts])=>`<button data-tab="${ts[0]}" ${g[0]===k?'aria-current="page"':""}><span class="nb-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${ICO[k]}</svg>${badge(k)}</span><span class="nb-l">${l}</span></button>`).join("");
   const tEl=document.getElementById("tabs"); if(tEl.innerHTML!==tabs) tEl.innerHTML=tabs;
-  const html=(VIEWS[S.tab]||VIEWS.hoy)();
+  const subs=g[2].filter(t=>TABS.some(x=>x[0]===t));
+  const sub=subs.length>1?`<div class="subnav" role="group" aria-label="${g[1]}">${subs.map(t=>`<button data-tab="${t}" aria-pressed="${S.tab===t}">${TABS.find(x=>x[0]===t)[1]}</button>`).join("")}</div>`:"";
+  const html=sub+(VIEWS[S.tab]||VIEWS.hoy)();
   if(html!==lastView){ document.getElementById("view").innerHTML=html; lastView=html; }   // no se repinta si nada cambió
   const typing=document.activeElement&&document.activeElement.closest&&document.activeElement.closest("#modal input,#modal select");
   if(S.modal&&!typing){ const sc=document.querySelector("#modal .modal"), top=sc?sc.scrollTop:0; S.modal(); const n=document.querySelector("#modal .modal"); if(n) n.scrollTop=top; }
@@ -753,7 +766,7 @@ function vHoy(){
   const score=m=>(st[m.a].pos+st[m.b].pos)+Math.abs(probA(m.a,m.b)-.5)*10-(m.date&&m.date>=today()?3:0);
   const star=pend.slice().sort((x,y)=>score(x)-score(y))[0] || jm.find(m=>result(m));
   const M=mvp();
-  let h=lineup()+(typeof xAlerts==="function"?xAlerts():"");
+  let h=lineup()+(typeof nextCard==="function"?nextCard():"")+(typeof xAlerts==="function"?xAlerts():"");
   if(live.length) h+=`<h2>En directo</h2><div class="grid2">${live.map(m=>`<div>${poster(m,{wide:live.length===1})}<div style="margin-top:8px">${scoreboard(m)}</div></div>`).join("")}</div>`;
   if(star) h+=`<h2>${live.length?"Próximo gran partido":"El partido de la jornada"}</h2>${poster(star,{wide:true})}`;
   if(!live.length&&window.Cronica) h+=Cronica.feedHTML();
@@ -768,7 +781,68 @@ function miniTable(rows){
   return `<div class="tblwrap"><table><thead><tr><th>#</th><th style="text-align:left">Jugador</th><th>PJ</th><th>DS</th><th>PTS</th></tr></thead><tbody>
   ${rows.map(r=>`<tr class="clickable" data-open-player="${r.id}"><td class="pos">${r.pos}</td><td class="name"><div class="pl">${av(r.id,"sm")}<span>${P[r.id].first}</span></div></td><td>${r.pj}</td><td>${sign(r.ds)}</td><td class="pts">${r.pts}</td></tr>`).join("")}</tbody></table></div>`;
 }
+function vMas(){
+  const me=S.me&&P[S.me]?S.me:null, av0=me&&window.Agenda&&Agenda.avail?Agenda.avail[me]:null;
+  const ws=window.AgendaCore&&av0?AgendaCore.weekSlots(av0):0;
+  const card=(attr,ico,t,d,cls="")=>`<button class="mas-card ${cls}" ${attr}><span class="mas-ico">${ico}</span><span><b>${t}</b><small>${d}</small></span><span class="mas-go">›</span></button>`;
+  return `<h2>Más</h2><div class="mas-grid">
+    ${card("data-ag-wizard","🗓️","Mi agenda",me?(ws>=3?`${ws} franjas entre semana · la app fija tus partidos con ella`:`Te faltan franjas: mínimo 3 entre semana`):"Elige quién eres primero",me&&ws<3?"warn":"")}
+    ${card('data-x="evo"',"📈","Mi evolución","Cómo te ven tus rivales, encuesta a encuesta")}
+    ${card('data-tab="mvp"',"🏅","MVP","Vota al mejor de cada jornada")}
+    ${card('data-tab="pronosticos"',"🔮","Pronósticos","Acierta resultados y sube en la porra")}
+    ${card('data-tab="playoffs"',"🏆","Playoffs y premios","Cuadro final y Formentera")}
+    ${TABS.some(t=>t[0]==="registro")?card('data-tab="registro"',"🧾","Registro","Quién ha tocado qué y cuándo"):""}
+    ${TABS.some(t=>t[0]==="encuestas")?card('data-tab="encuestas"',"🛠️","Organizador","Cuentas y encuestas"):""}
+    <a class="mas-card" href="/privacidad.html"><span class="mas-ico">🔒</span><span><b>Privacidad</b><small>Qué datos guarda la app</small></span><span class="mas-go">›</span></a>
+  </div>`;
+}
+/* Calendario del mes: tus partidos o todos, con las jornadas sombreadas y los partidos sin fecha debajo */
+const MESL=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+function ymd(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+function vMonth(){
+  const t=today(), me=S.me&&P[S.me]?S.me:null, mine=S.calWho==="mios"&&me;
+  if(!S.calMonth) S.calMonth=t.slice(0,7);
+  const [Y,Mo]=S.calMonth.split("-").map(Number), first=new Date(Y,Mo-1,1), days=new Date(Y,Mo,0).getDate(), lead=(first.getDay()+6)%7;
+  const all=FIXTURE.map(f=>getMatch(f.id)).filter(m=>!mine||m.a===me||m.b===me);
+  const byDay={}; all.filter(m=>m.date&&m.date.startsWith(S.calMonth)).forEach(m=>(byDay[m.date]=byDay[m.date]||[]).push(m));
+  const jOf=d=>JORNADAS.findIndex(([a,b])=>d>=a&&d<=b)+1;
+  let cells=""; for(let i=0;i<lead;i++) cells+=`<span class="mc-x"></span>`;
+  for(let d=1;d<=days;d++){ const k=`${S.calMonth}-${String(d).padStart(2,"0")}`, ms=byDay[k]||[], j=jOf(k);
+    const dots=ms.slice(0,3).map(m=>{ const o=mine?(m.a===me?m.b:m.a):m.a; return `<img src="${IMG(o)}" alt="" style="--c:${P[o].color}" class="${result(m)?"done":""}">`; }).join("")+(ms.length>3?`<em>+${ms.length-3}</em>`:"");
+    cells+=`<button class="mc-d ${j?"j"+(j%2?"o":"e"):""} ${k===t?"today":""} ${k===S.calDay?"sel":""} ${ms.length?"has":""} ${k<t?"past":""}" data-cal-day="${k}" aria-label="${d} de ${MESL[Mo-1]}${ms.length?`, ${ms.length} partido${ms.length>1?"s":""}`:""}"><b>${d}</b><span class="mc-av">${dots}</span></button>`; }
+  const sel=S.calDay&&S.calDay.startsWith(S.calMonth)?S.calDay:null;
+  const dayList=sel?`<div class="mc-day"><h3>${esc(window.AgendaCore?AgendaCore.fmtDay(sel):sel)}${jOf(sel)?` · Jornada ${jOf(sel)}`:""}</h3>${(byDay[sel]||[]).length?`<div class="mlist">${byDay[sel].sort((x,y)=>(x.time||"").localeCompare(y.time||"")).map(matchRow).join("")}</div>`:`<p class="empty">${mine?"No juegas este día.":"Ningún partido este día."}</p>`}</div>`:"";
+  // sin fecha: partidos de las jornadas que caen en este mes
+  const js=[...new Set(JORNADAS.map((w,i)=>(w[0].slice(0,7)<=S.calMonth&&w[1].slice(0,7)>=S.calMonth)?i+1:0).filter(Boolean))];
+  const nod=all.filter(m=>js.includes(m.j)&&!m.date&&!result(m)&&m.status!=="wo");
+  const ym=(dy,dm)=>{ const d=new Date(Y,Mo-1+dm,1); return ymd(d).slice(0,7); };
+  return `<div class="mc-bar"><button class="mc-nav" data-cal-month="${ym(0,-1)}" aria-label="Mes anterior">‹</button><h3>${MESL[Mo-1]} ${Y}</h3><button class="mc-nav" data-cal-month="${ym(0,1)}" aria-label="Mes siguiente">›</button></div>
+    <div class="mc-grid">${["L","M","X","J","V","S","D"].map(x=>`<span class="mc-h">${x}</span>`).join("")}${cells}</div>
+    <p class="mc-leg"><span class="lg jo"></span>Jornada impar <span class="lg je"></span>Jornada par <span class="lg td"></span>Hoy · toca un día para ver sus partidos</p>
+    ${dayList}
+    ${nod.length?`<h3 class="mc-nod">Sin fecha todavía · ${nod.length}</h3><p class="sub">${mine?"Si no proponéis nada, la app os los fija con vuestras agendas a partir del segundo día de la jornada.":"La app los fija con las agendas de los dos a partir del segundo día de la jornada."}</p><div class="mlist">${nod.map(matchRow).join("")}</div>`:""}`;
+}
 function vCal(){
+  const me=S.me&&P[S.me]?S.me:null;
+  const head=`<h2>Partidos</h2><div class="cal-top"><div class="seg" role="group" aria-label="Vista"><button data-cal-mode="mes" aria-pressed="${S.calMode==="mes"}">Mes</button><button data-cal-mode="jornadas" aria-pressed="${S.calMode!=="mes"}">Jornadas</button></div>
+    ${me?`<div class="seg" role="group" aria-label="Qué partidos"><button data-cal-who="mios" aria-pressed="${S.calWho==="mios"}">Mis partidos</button><button data-cal-who="todos" aria-pressed="${S.calWho!=="mios"}">Todos</button></div>`:""}</div>`;
+  if(S.calMode==="mes") return head+vMonth();
+  const J=currentJ(), mine=S.calWho==="mios"&&me; let h=head+`<p class="sub">Cada jornada dura 10 días. Toca un partido para fijar fecha, ver la previa o meter el resultado.</p>`;
+  for(let j=1;j<=18;j++){
+    if(j===10) h+=`<div class="break"><b>Cena de mitad de temporada y descanso</b>Tras la jornada 9 queda fijada la Clasificación de Invierno. Enero sin jornadas: se pueden recuperar aplazados. La vuelta arranca el 1 de febrero.</div>`;
+    const ms=FIXTURE.filter(f=>f.j===j).map(f=>getMatch(f.id)).filter(m=>!mine||m.a===me||m.b===me);
+    if(!ms.length) continue;
+    h+=`<section class="jblock"><div class="jhead ${j===J?"now":""}"><h3>Jornada ${j}</h3><span>${fmtD(JORNADAS[j-1][0])} – ${fmtD(JORNADAS[j-1][1])} · ${ms.filter(m=>result(m)).length}/${ms.length} jugados</span></div><div class="mlist">${ms.map(matchRow).join("")}</div></section>`;
+  }
+  return h;
+}
+document.addEventListener("click",e=>{
+  const m=e.target.closest("[data-cal-mode]"); if(m){ S.calMode=m.dataset.calMode; localStorage.setItem("am_calmode",S.calMode); render(); return; }
+  const w=e.target.closest("[data-cal-who]"); if(w){ S.calWho=w.dataset.calWho; localStorage.setItem("am_calwho",S.calWho); render(); return; }
+  const n=e.target.closest("[data-cal-month]"); if(n){ S.calMonth=n.dataset.calMonth; S.calDay=null; render(); return; }
+  const d=e.target.closest("[data-cal-day]"); if(d){ S.calDay=S.calDay===d.dataset.calDay?null:d.dataset.calDay; render(); }
+});
+function vCalOld(){
   const J=currentJ(); let h=`<h2>Calendario</h2><p class="sub">Cada jornada dura 10 días. Los dos jugadores acuerdan día, hora y pista.</p>`;
   for(let j=1;j<=18;j++){
     if(j===10) h+=`<div class="break"><b>Cena de mitad de temporada y descanso</b>Tras la jornada 9 queda fijada la Clasificación de Invierno. Enero sin jornadas: se pueden recuperar aplazados. La vuelta arranca el 1 de febrero.</div>`;
