@@ -34,18 +34,23 @@ function autoFix(saved, today, ag = {}) {
   const busy = {}; all.forEach(m => { if (m.date) [m.a, m.b].forEach(p => (busy[p] = busy[p] || []).push(m.date)); });
   const dated = all.filter(m => m.date && m.time && m.status !== "wo");     // un WO no dice a qué hora suele jugar nadie
   const hist = {}; Object.keys(NAMES).forEach(p => (hist[p] = AC.history(dated, p)));
+  const clash = m => all.some(x => x.id !== m.id && x.date === m.date && open(x) && [x.a, x.b].some(p => p === m.a || p === m.b));
   const out = [];
-  // sin fecha, o con una fecha que pasó hace más de 3 días sin resultado (se quedó en el aire)
-  all.filter(m => open(m) && (!m.date || m.date < addDays(today, -3))).sort((x, y) => x.j - y.j).forEach(m => {
-    const [ws, we] = JORNADAS[m.j - 1]; if (ws > today) return;
-    if (today < addDays(ws, 1) && we >= today) return;                       // el primer día lo cuadran ellos
-    const p = plans[m.id] && plans[m.id].picks || {};
-    if ([m.a, m.b].some(pid => (p[pid] || []).some(k => k >= today))) return;  // ya están negociando en la agenda
+  all.filter(m => open(m)).sort((x, y) => x.j - y.j).forEach(m => {
+    const [ws, we] = JORNADAS[m.j - 1]; if (ws > today) return;          // la jornada aún no ha empezado
+    let why = "";
+    if (!m.date) why = "new";                                              // desde el día 0 de la jornada
+    else if (m.date < addDays(today, -3)) why = "stale";                   // pasó hace días sin resultado
+    else if (m.auto && m.date > addDays(today, 1) && (!AC.stillOk(m, avail[m.a], avail[m.b]) || clash(m))) why = "move";   // ya no les va bien
+    if (!why) return;
+    if (why === "new") { const p = plans[m.id] && plans[m.id].picks || {}; if ([m.a, m.b].some(pid => (p[pid] || []).some(k => k >= today))) return; }
+    const bz = {}; Object.keys(busy).forEach(p => (bz[p] = busy[p].filter(d => !(m.date && d === m.date && (p === m.a || p === m.b)))));
     const s = AC.autoPick({ a: m.a, b: m.b, avA: avail[m.a], avB: avail[m.b], today, nowHour: 8, winStart: ws, winEnd: we,
-      busy, prefTime: AC.prefTimes(dated, m.a, m.b), hist });
+      busy: bz, prefTime: AC.prefTimes(dated, m.a, m.b), hist, skip: why === "move" ? [m.date] : [] });
     if (!s) return;
-    [m.a, m.b].forEach(pid => (busy[pid] = busy[pid] || []).push(s.date));
-    out.push({ id: m.id, a: m.a, b: m.b, j: m.j, date: s.date, time: s.time, byHistory: !!s.byHistory, hist: !!s.hist });
+    [m.a, m.b].forEach(pid => { busy[pid] = (busy[pid] || []).filter(d => d !== m.date); busy[pid].push(s.date); });
+    out.push({ id: m.id, a: m.a, b: m.b, j: m.j, date: s.date, time: s.time, byHistory: !!s.byHistory, hist: !!s.hist,
+      moved: why === "move", from: why === "move" ? `${m.date} ${m.time}` : "", day0: today === ws });
   });
   return out;
 }
@@ -85,8 +90,10 @@ function buildPlan(saved, today, ag = {}) {
       add(pid, { title: `🎾 ${word} juegas`, body: `Contra ${nm(riv)}${detail(m)}. ${t ? t + " Toca para ver su informe." : "¡Suerte!"}`, tag: `daily-${today}`, url: t ? `./#scout-${riv}` : undefined }); }));
   }
   // 1·) Partidos que la app acaba de fijar: aviso a los dos
-  (ag.fixed || []).forEach(fx => [fx.a, fx.b].forEach(pid => add(pid, { title: "📅 La app os ha fijado el partido",
-    body: `Contra ${nm(rival(fx, pid))}: ${AC.label(fx)}. ${fx.byHistory ? "Es el día y la hora a los que soléis jugar." : "Os va bien a los dos según vuestra agenda."} Si no podéis, toca para cambiarlo.`,
+  (ag.fixed || []).forEach(fx => [fx.a, fx.b].forEach(pid => add(pid, {
+    title: fx.moved ? "🔁 La IA ha movido tu partido" : fx.day0 ? `📅 Jornada ${fx.j}: tu partido ya tiene fecha` : "📅 La IA os ha fijado el partido",
+    body: fx.moved ? `Contra ${nm(rival(fx, pid))}: ahora ${AC.label(fx)} (antes ${AC.label(fx.from.replace(" ", "|"))}). Ya no os iba bien. Si tampoco podéis, toca y lo movemos.`
+      : `Contra ${nm(rival(fx, pid))}: ${AC.label(fx)}. ${fx.byHistory ? "Es cuando soléis jugar." : "Os va bien a los dos según vuestra agenda."} Si no podéis, toca y lo movemos.`,
     tag: `fix-${fx.id}`, url: `./#agenda-${fx.id}` })));
   // 1a) Encuesta sin contestar: recordatorio al día siguiente, a los 2, 4 y 7 días
   (ag.pending || []).forEach(sv => { const d = sv.days; if (![1, 2, 4, 7].includes(d) && !(d > 7 && AC.dow(today) === 1)) return;
@@ -216,8 +223,8 @@ module.exports = async (req, res) => {
         if (!r.ok) { fixed.splice(fixed.indexOf(fx), 1); continue; }
         const lid = "l" + Date.now() + fx.id.slice(-4);
         await fetch(`${BASE}/log?documentId=${lid}`, { method: "POST", headers: { Authorization: `Bearer ${tok}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ fields: { t: { integerValue: String(Date.now()) }, who: { stringValue: "La app" }, k: { stringValue: "date" }, m: { stringValue: fx.id },
-            txt: { stringValue: `fijó ${nm(fx.a)}–${nm(fx.b)} (J${fx.j}) para ${AC.label(fx)}` } } }) }).catch(() => {});
+          body: JSON.stringify({ fields: { t: { integerValue: String(Date.now()) }, who: { stringValue: "ia" }, k: { stringValue: "date" }, m: { stringValue: fx.id },
+            txt: { stringValue: `${fx.moved ? "movió" : "fijó"} ${nm(fx.a)}–${nm(fx.b)} (J${fx.j}) ${fx.moved ? "a" : "para"} ${AC.label(fx)}` } } }) }).catch(() => {});
       }
     }
     fixed.forEach(fx => { saved[fx.id] = { ...(saved[fx.id] || {}), date: fx.date, time: fx.time, auto: true }; });

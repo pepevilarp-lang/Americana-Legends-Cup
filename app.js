@@ -770,7 +770,10 @@ function vHoy(){
   if(live.length) h+=`<h2>En directo</h2><div class="grid2">${live.map(m=>`<div>${poster(m,{wide:live.length===1})}<div style="margin-top:8px">${scoreboard(m)}</div></div>`).join("")}</div>`;
   if(star) h+=`<h2>${live.length?"Próximo gran partido":"El partido de la jornada"}</h2>${poster(star,{wide:true})}`;
   if(!live.length&&window.Cronica) h+=Cronica.feedHTML();
-  h+=`<h2>Jornada ${J}</h2><p class="sub">Toca un partido para ver la previa, pronosticar o llevar el marcador.</p><div class="mlist">${jm.map(matchRow).join("")}</div>`;
+  { const me=S.me&&P[S.me]?S.me:null, nd=jm.filter(m=>!m.date&&!result(m)&&m.status!=="wo"), w=JORNADAS[J-1];
+    h+=`<div class="tl-head"><h2>Jornada ${J}</h2><span>${fmtD(w[0])} – ${fmtD(w[1])}</span></div>
+      <p class="sub">${jm.filter(m=>m.auto).length?"✦ La IA ha fijado las fechas con las agendas de cada pareja. Si alguno no puede, toca el partido y lo mueve.":"Toca un partido para ver la previa, pronosticar o llevar el marcador."}</p>
+      ${timeline(jm,me)}${nd.length?`<div class="mlist" style="margin-top:10px">${nd.map(matchRow).join("")}</div>`:""}`; }
   h+=`<div class="grid2" style="margin-top:28px">
     <div><h2 style="margin-top:0">Clasificación</h2>${miniTable(standings().slice(0,5))}<div class="btnrow"><button class="btn ghost" data-tab="clasificacion">Ver tabla completa</button></div></div>
     <div><h2 style="margin-top:0">MVP</h2>${M.jornada?award(M.jornada.id,`MVP de la jornada ${M.jornada.j}`,`+${M.jornada.d.toFixed(0)} de rendimiento`,"gold"):`<div class="empty">El MVP aparece en cuanto haya resultados.</div>`}
@@ -786,7 +789,7 @@ function vMas(){
   const ws=window.AgendaCore&&av0?AgendaCore.weekSlots(av0):0;
   const card=(attr,ico,t,d,cls="")=>`<button class="mas-card ${cls}" ${attr}><span class="mas-ico">${ico}</span><span><b>${t}</b><small>${d}</small></span><span class="mas-go">›</span></button>`;
   return `<h2>Más</h2><div class="mas-grid">
-    ${card("data-ag-wizard","🗓️","Mi agenda",me?(ws>=3?`${ws} franjas entre semana · la app fija tus partidos con ella`:`Te faltan franjas: mínimo 3 entre semana`):"Elige quién eres primero",me&&ws<3?"warn":"")}
+    ${card("data-ag-wizard","🗓️","Mi agenda",me?(ws>=3?`${ws} días entre semana · la IA fija tus partidos con ella`:`Te faltan días: mínimo 3 entre semana con hora`):"Elige quién eres primero",me&&ws<3?"warn":"")}
     ${card('data-x="evo"',"📈","Mi evolución","Cómo te ven tus rivales, encuesta a encuesta")}
     ${card('data-tab="mvp"',"🏅","MVP","Vota al mejor de cada jornada")}
     ${card('data-tab="pronosticos"',"🔮","Pronósticos","Acierta resultados y sube en la porra")}
@@ -796,36 +799,70 @@ function vMas(){
     <a class="mas-card" href="/privacidad.html"><span class="mas-ico">🔒</span><span><b>Privacidad</b><small>Qué datos guarda la app</small></span><span class="mas-go">›</span></a>
   </div>`;
 }
-/* Calendario del mes: tus partidos o todos, con las jornadas sombreadas y los partidos sin fecha debajo */
+/* Calendario del mes: tus partidos o todos, con las jornadas marcadas y la agenda del día debajo */
 const MESL=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const DSEM=["dom","lun","mar","mié","jue","vie","sáb"];
 function ymd(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
+const jOfDay=d=>JORNADAS.findIndex(([a,b])=>d>=a&&d<=b)+1;
+/* Tarjeta de un partido en la cronología */
+function tlCard(m,me){
+  const r=result(m), live=m.status==="live", mine=me&&(m.a===me||m.b===me);
+  const right=live?`<span class="tl-res live"><i></i>${esc(scoreText(m))||"0-0"}</span>`:r?`<span class="tl-res">${r.wo?"WO":esc(scoreText(m))}</span>`:"";
+  const tags=[`J${m.j||(FX[m.id]&&FX[m.id].j)||""}`]; if(m.court) tags.push(esc(m.court)); if(m.auto&&!r) tags.push(`<em class="tl-ia">✦ IA</em>`);
+  return `<button class="tl-card ${mine?"mine":""} ${r?"done":""} ${live?"live":""}" data-open-match="${m.id}" style="--ca:${col(m.a)};--cb:${col(m.b)}">
+    <span class="tl-time">${m.time?esc(m.time):"—"}</span>
+    <span class="tl-vs"><img src="${IMG(m.a)}" alt="" loading="lazy" style="--c:${col(m.a)}" class="${r&&r.w==="b"?"lost":""}"><img src="${IMG(m.b)}" alt="" loading="lazy" style="--c:${col(m.b)}" class="${r&&r.w==="a"?"lost":""}"></span>
+    <span class="tl-names"><b>${nm(m.a)} <small>vs</small> ${nm(m.b)}</b><small>${tags.join(" · ")}</small></span>${right}</button>`;
+}
+/* Cronología: partidos agrupados por día */
+function timeline(list,me,opt={}){
+  const t=today(), by={};
+  list.filter(m=>m.date).forEach(m=>(by[m.date]=by[m.date]||[]).push(m));
+  const days=Object.keys(by).sort();
+  if(!days.length) return opt.empty?`<p class="tl-empty">${opt.empty}</p>`:"";
+  return `<div class="tl">${days.map((d,i)=>{ const [,mo,dd]=d.split("-").map(Number), w=new Date(d+"T12:00").getDay(), n=window.AgendaCore?AgendaCore.diff(t,d):9;
+    const rel=n===0?"Hoy":n===1?"Mañana":n===-1?"Ayer":DSEM[w];
+    return `<div class="tl-day ${d===t?"today":""} ${d<t?"past":""}" style="--i:${i}"><div class="tl-date"><small>${rel}</small><b>${dd}</b><small>${MES[mo-1]}</small></div>
+      <div class="tl-items">${by[d].sort((x,y)=>(x.time||"").localeCompare(y.time||"")).map(m=>tlCard(m,me)).join("")}</div></div>`; }).join("")}</div>`;
+}
 function vMonth(){
   const t=today(), me=S.me&&P[S.me]?S.me:null, mine=S.calWho==="mios"&&me;
   if(!S.calMonth) S.calMonth=t.slice(0,7);
   const [Y,Mo]=S.calMonth.split("-").map(Number), first=new Date(Y,Mo-1,1), days=new Date(Y,Mo,0).getDate(), lead=(first.getDay()+6)%7;
   const all=FIXTURE.map(f=>getMatch(f.id)).filter(m=>!mine||m.a===me||m.b===me);
   const byDay={}; all.filter(m=>m.date&&m.date.startsWith(S.calMonth)).forEach(m=>(byDay[m.date]=byDay[m.date]||[]).push(m));
-  const jOf=d=>JORNADAS.findIndex(([a,b])=>d>=a&&d<=b)+1;
-  let cells=""; for(let i=0;i<lead;i++) cells+=`<span class="mc-x"></span>`;
-  for(let d=1;d<=days;d++){ const k=`${S.calMonth}-${String(d).padStart(2,"0")}`, ms=byDay[k]||[], j=jOf(k);
-    const dots=ms.slice(0,3).map(m=>{ const o=mine?(m.a===me?m.b:m.a):m.a; return `<img src="${IMG(o)}" alt="" style="--c:${P[o].color}" class="${result(m)?"done":""}">`; }).join("")+(ms.length>3?`<em>+${ms.length-3}</em>`:"");
-    cells+=`<button class="mc-d ${j?"j"+(j%2?"o":"e"):""} ${k===t?"today":""} ${k===S.calDay?"sel":""} ${ms.length?"has":""} ${k<t?"past":""}" data-cal-day="${k}" aria-label="${d} de ${MESL[Mo-1]}${ms.length?`, ${ms.length} partido${ms.length>1?"s":""}`:""}"><b>${d}</b><span class="mc-av">${dots}</span></button>`; }
+  const Jnow=jOfDay(t);
+  let cells=""; for(let i=0;i<lead;i++) cells+=`<span class="c2-x"></span>`;
+  for(let d=1;d<=days;d++){ const k=`${S.calMonth}-${String(d).padStart(2,"0")}`, ms=(byDay[k]||[]).sort((x,y)=>(x.time||"").localeCompare(y.time||"")), j=jOfDay(k), js=j&&JORNADAS[j-1][0]===k, je=j&&JORNADAS[j-1][1]===k;
+    const ev=ms.slice(0,mine?2:3).map(m=>{ const o=mine?(m.a===me?m.b:m.a):null;
+      return mine?`<i class="c2-ev ${result(m)?"done":""}" style="--c:${col(o)}"><img src="${IMG(o)}" alt="">${m.time?`<span>${esc(m.time)}</span>`:""}</i>`
+        :`<i class="c2-dot ${result(m)?"done":""}" style="--c:${col(m.a)};--d:${col(m.b)}"></i>`; }).join("")+(ms.length>(mine?2:3)?`<em>+${ms.length-(mine?2:3)}</em>`:"");
+    cells+=`<button class="c2-d ${j?"inj "+(j%2?"jo":"je"):""} ${j===Jnow&&j?"jnow":""} ${js?"js":""} ${je?"je2":""} ${k===t?"today":""} ${k===S.calDay?"sel":""} ${ms.length?"has":""} ${k<t?"past":""}" style="--i:${lead+d}" data-cal-day="${k}" aria-label="${d} de ${MESL[Mo-1]}${ms.length?`, ${ms.length} partido${ms.length>1?"s":""}`:""}">
+      ${js?`<span class="c2-j">J${j}</span>`:""}<span class="c2-n">${d}</span><span class="c2-evs">${ev}</span></button>`; }
+  const ym=dm=>ymd(new Date(Y,Mo-1+dm,1)).slice(0,7);
   const sel=S.calDay&&S.calDay.startsWith(S.calMonth)?S.calDay:null;
-  const dayList=sel?`<div class="mc-day"><h3>${esc(window.AgendaCore?AgendaCore.fmtDay(sel):sel)}${jOf(sel)?` · Jornada ${jOf(sel)}`:""}</h3>${(byDay[sel]||[]).length?`<div class="mlist">${byDay[sel].sort((x,y)=>(x.time||"").localeCompare(y.time||"")).map(matchRow).join("")}</div>`:`<p class="empty">${mine?"No juegas este día.":"Ningún partido este día."}</p>`}</div>`:"";
-  // sin fecha: partidos de las jornadas que caen en este mes
+  const monthMs=all.filter(m=>m.date&&m.date.startsWith(S.calMonth));
+  const from=S.calMonth===t.slice(0,7)?t:`${S.calMonth}-01`;
+  const listMs=sel?(byDay[sel]||[]):monthMs.filter(m=>m.date>=from);
   const js=[...new Set(JORNADAS.map((w,i)=>(w[0].slice(0,7)<=S.calMonth&&w[1].slice(0,7)>=S.calMonth)?i+1:0).filter(Boolean))];
   const nod=all.filter(m=>js.includes(m.j)&&!m.date&&!result(m)&&m.status!=="wo");
-  const ym=(dy,dm)=>{ const d=new Date(Y,Mo-1+dm,1); return ymd(d).slice(0,7); };
-  return `<div class="mc-bar"><button class="mc-nav" data-cal-month="${ym(0,-1)}" aria-label="Mes anterior">‹</button><h3>${MESL[Mo-1]} ${Y}</h3><button class="mc-nav" data-cal-month="${ym(0,1)}" aria-label="Mes siguiente">›</button></div>
-    <div class="mc-grid">${["L","M","X","J","V","S","D"].map(x=>`<span class="mc-h">${x}</span>`).join("")}${cells}</div>
-    <p class="mc-leg"><span class="lg jo"></span>Jornada impar <span class="lg je"></span>Jornada par <span class="lg td"></span>Hoy · toca un día para ver sus partidos</p>
-    ${dayList}
-    ${nod.length?`<h3 class="mc-nod">Sin fecha todavía · ${nod.length}</h3><p class="sub">${mine?"Si no proponéis nada, la app os los fija con vuestras agendas a partir del segundo día de la jornada.":"La app los fija con las agendas de los dos a partir del segundo día de la jornada."}</p><div class="mlist">${nod.map(matchRow).join("")}</div>`:""}`;
+  const jw=Jnow?JORNADAS[Jnow-1]:null;
+  return `<section class="c2 ${S.calAnim||""}" data-swipe-cal>
+    <header class="c2-head"><div><small>${jw?`Jornada ${Jnow} · ${fmtD(jw[0])} – ${fmtD(jw[1])}`:"Calendario"}</small><h3>${MESL[Mo-1]} <span>${Y}</span></h3></div>
+      <div class="c2-arrows"><button data-cal-month="${ym(-1)}" data-dir="prev" aria-label="Mes anterior">‹</button>${S.calMonth!==t.slice(0,7)?`<button class="c2-today" data-cal-month="${t.slice(0,7)}" data-dir="${S.calMonth>t.slice(0,7)?"prev":"next"}">Hoy</button>`:""}<button data-cal-month="${ym(1)}" data-dir="next" aria-label="Mes siguiente">›</button></div></header>
+    <div class="c2-wd">${["L","M","X","J","V","S","D"].map(x=>`<span>${x}</span>`).join("")}</div>
+    <div class="c2-grid">${cells}</div>
+    <div class="c2-leg"><span><i class="lg-j"></i>Jornada en curso</span><span><i class="lg-t"></i>Hoy</span><span>${mine?"Cara = tu rival":"Cada punto, un partido"}</span></div>
+  </section>
+  <div class="c2-listhead"><h3>${sel?esc((window.AgendaCore?AgendaCore.fmtDay(sel):sel))+(jOfDay(sel)?` · Jornada ${jOfDay(sel)}`:""):S.calMonth===t.slice(0,7)?"Lo que viene":"Partidos de "+MESL[Mo-1]}</h3>${sel?`<button class="c2-clear" data-cal-day="${sel}">Ver todo el mes</button>`:""}</div>
+  ${timeline(listMs,me,{empty:sel?(mine?"Este día no juegas.":"Ningún partido este día."):"No hay partidos con fecha."})}
+  ${nod.length?`<div class="c2-listhead"><h3>Sin fecha · ${nod.length}</h3></div><p class="sub">La IA fija la fecha de cada partido el primer día de su jornada con las agendas de los dos. Si alguno no puede, la mueve.</p><div class="mlist">${nod.map(matchRow).join("")}</div>`:""}`;
 }
 function vCal(){
   const me=S.me&&P[S.me]?S.me:null;
-  const head=`<h2>Partidos</h2><div class="cal-top"><div class="seg" role="group" aria-label="Vista"><button data-cal-mode="mes" aria-pressed="${S.calMode==="mes"}">Mes</button><button data-cal-mode="jornadas" aria-pressed="${S.calMode!=="mes"}">Jornadas</button></div>
-    ${me?`<div class="seg" role="group" aria-label="Qué partidos"><button data-cal-who="mios" aria-pressed="${S.calWho==="mios"}">Mis partidos</button><button data-cal-who="todos" aria-pressed="${S.calWho!=="mios"}">Todos</button></div>`:""}</div>`;
+  const pill=(attr,cur,opts)=>`<div class="pill2" role="group" style="--n:${opts.length};--k:${Math.max(0,opts.findIndex(o=>o[0]===cur))}"><span class="pill2-i"></span>${opts.map(([v,l])=>`<button ${attr}="${v}" aria-pressed="${v===cur}">${l}</button>`).join("")}</div>`;
+  const head=`<h2>Partidos</h2><div class="cal-top">${pill("data-cal-mode",S.calMode==="mes"?"mes":"jornadas",[["mes","Mes"],["jornadas","Jornadas"]])}
+    ${me?pill("data-cal-who",S.calWho==="mios"?"mios":"todos",[["mios","Mis partidos"],["todos","Todos"]]):""}</div>`;
   if(S.calMode==="mes") return head+vMonth();
   const J=currentJ(), mine=S.calWho==="mios"&&me; let h=head+`<p class="sub">Cada jornada dura 10 días. Toca un partido para fijar fecha, ver la previa o meter el resultado.</p>`;
   for(let j=1;j<=18;j++){
@@ -839,9 +876,15 @@ function vCal(){
 document.addEventListener("click",e=>{
   const m=e.target.closest("[data-cal-mode]"); if(m){ S.calMode=m.dataset.calMode; localStorage.setItem("am_calmode",S.calMode); render(); return; }
   const w=e.target.closest("[data-cal-who]"); if(w){ S.calWho=w.dataset.calWho; localStorage.setItem("am_calwho",S.calWho); render(); return; }
-  const n=e.target.closest("[data-cal-month]"); if(n){ S.calMonth=n.dataset.calMonth; S.calDay=null; render(); return; }
-  const d=e.target.closest("[data-cal-day]"); if(d){ S.calDay=S.calDay===d.dataset.calDay?null:d.dataset.calDay; render(); }
+  const n=e.target.closest("[data-cal-month]"); if(n){ S.calAnim="in-"+(n.dataset.dir||"next"); S.calMonth=n.dataset.calMonth; S.calDay=null; render(); setTimeout(()=>{ S.calAnim=""; },500); return; }
+  const d=e.target.closest("[data-cal-day]"); if(d){ S.calAnim=""; S.calDay=S.calDay===d.dataset.calDay?null:d.dataset.calDay; render(); }
 });
+/* Deslizar el mes con el dedo */
+let swX=null,swY=null;
+document.addEventListener("touchstart",e=>{ if(!e.target.closest("[data-swipe-cal]")) return; swX=e.touches[0].clientX; swY=e.touches[0].clientY; },{passive:true});
+document.addEventListener("touchend",e=>{ if(swX==null) return; const dx=e.changedTouches[0].clientX-swX, dy=e.changedTouches[0].clientY-swY; swX=null;
+  if(Math.abs(dx)<50||Math.abs(dy)>Math.abs(dx)) return;
+  const b=document.querySelector(`.c2-arrows [data-dir="${dx<0?"next":"prev"}"]:not(.c2-today)`); if(b) b.click(); },{passive:true});
 function vCalOld(){
   const J=currentJ(); let h=`<h2>Calendario</h2><p class="sub">Cada jornada dura 10 días. Los dos jugadores acuerdan día, hora y pista.</p>`;
   for(let j=1;j<=18;j++){

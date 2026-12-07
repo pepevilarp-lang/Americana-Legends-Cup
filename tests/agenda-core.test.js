@@ -19,7 +19,7 @@ t("excepciones: «no puedo» gana y «sí seguro» abre el día", () => {
   const p = { ...pepe, marks: { "2026-11-19": "no", "2026-11-20": "si" } };
   assert.strictEqual(A.status(p, "2026-11-19", "t"), "no");
   assert.strictEqual(A.status(p, "2026-11-20", "t"), "sure");        // viernes no es habitual, pero lo marcó
-  assert.strictEqual(A.status(p, "2026-11-20", "m"), "no");          // fuera de sus franjas
+  assert.strictEqual(A.status(p, "2026-11-20", "m"), "sure");        // día marcado «puedo»: vale a cualquier hora
 });
 t("encuentra solo huecos comunes, dentro de plazo y ordenados por fecha", () => {
   const r = A.suggest(base);
@@ -30,8 +30,8 @@ t("encuentra solo huecos comunes, dentro de plazo y ordenados por fecha", () => 
 t("hoy solo si hay antelación (2 h)", () => {
   const p = { days: [3], wk: ["md", "n"], we: [] }, j = { days: [3], wk: ["md", "n"], we: [] };
   const r1 = A.suggest({ ...base, avA: p, avB: j, nowHour: 12.5, winEnd: "2026-11-18" });
-  assert.ok(r1.slots.some(s => s.date === "2026-11-18" && s.f === "n"));
-  assert.ok(!r1.slots.some(s => s.date === "2026-11-18" && s.f === "md"));
+  assert.ok(r1.slots.some(s => s.date === "2026-11-18" && A.hhmm(s.time) >= 14.5));   // hoy solo con 2 h de margen
+  assert.ok(!r1.slots.some(s => s.date === "2026-11-18" && A.hhmm(s.time) < 14.5));
 });
 t("no propone días en que alguno ya juega otro partido", () => {
   const r = A.suggest({ ...base, busy: { joan: ["2026-11-19"] } });
@@ -85,3 +85,13 @@ t("acuerdo: el primer hueco que han marcado los dos y no ha pasado", () => {
 });
 t("franja de una hora", () => { assert.strictEqual(A.franjaOf("10:30"), "m"); assert.strictEqual(A.franjaOf("14:00"), "md"); assert.strictEqual(A.franjaOf("19:59"), "t"); assert.strictEqual(A.franjaOf("21:15"), "n"); });
 console.log(`\n${n} pruebas superadas`);
+t("horas por día: L–J desde 19:30, V desde 15:30", () => {
+  const p = { hours: { 1: ["19:30", "23:00"], 2: ["19:30", "23:00"], 3: ["19:30", "23:00"], 4: ["19:30", "23:00"], 5: ["15:30", "23:00"] } };
+  const q = { hours: { 4: ["18:00", "22:00"], 5: ["15:00", "21:00"] } };
+  assert.strictEqual(A.weekSlots(p), 5); assert.ok(A.complete(p)); assert.ok(!A.complete(q));
+  const r = A.suggest({ ...base, avA: p, avB: q, max: 6 });
+  assert.ok(r.slots.find(s => s.date === "2026-11-19").time === "19:30");
+  assert.ok(A.hhmm(r.slots.find(s => s.date === "2026-11-20").time) >= 15.5);
+  const e = A.encode(p.hours, {}); assert.deepStrictEqual(A.toHours(e), p.hours);
+  assert.ok(A.stillOk({ date: "2026-11-19", time: "19:30" }, p, q)); assert.ok(!A.stillOk({ date: "2026-11-19", time: "17:00" }, p, q));
+});
