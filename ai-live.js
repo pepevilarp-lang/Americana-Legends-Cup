@@ -78,7 +78,7 @@
           <div class="ail-status"></div>
           <div class="ail-pts">${["a", "b"].map(sd => `<button class="ail-pt" data-ail="pt" data-side="${sd}" style="--c:${col(m[sd])}"><img src="${IMG(m[sd])}" alt=""><span>Punto ${esc(nm(m[sd]))}</span></button>`).join("")}</div>
           <div class="ail-row small"><button data-ail="fault">Falta de saque</button><button data-ail="let">Let</button><button data-ail="undo">↩ Deshacer</button>
-            <button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button><button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Ver lo que ve la IA"}</button><button data-ail="end">Salir</button></div>
+            <button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button><button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Ver lo que ve la IA"}</button><label class="ail-imp">📥 Análisis de vídeo<input type="file" accept=".json,.jsonl,application/json" data-ail="import" hidden></label><button data-ail="end">Salir</button></div>
         </div></div>`;
       paintScore(); paintStatus(); return;
     }
@@ -206,6 +206,7 @@
     A.log.push({ t: Date.now(), n: st.n, how, pred: pred && { w: pred.w || null, k: pred.kind, why: pred.why || "", c: pred.conf || "" },
       final: { w: dec.w || null, k: dec.kind }, ...(meta || (A.pending && A.pending.meta) || {}) });
     A.pending = null; paintProp();
+    if (A.queue && A.queue.length) setTimeout(nextQueued, 0);
     if (how === "auto") showToast(`IA: ${dec.kind === "falta" ? "falta de saque" : "punto para " + nmS(dec.w)}${dec.why ? " · " + dec.why : ""}`, true);
     if (navigator.vibrate) navigator.vibrate(dec.kind === "falta" ? 8 : 18);
     paintScore(true); save(); if (st.done) { A.step = "end"; drawStep(); }
@@ -269,7 +270,36 @@
   }
 
   /* ---------- Eventos ---------- */
-  document.addEventListener("change", e => { const f = e.target.closest && e.target.closest('[data-ail="file"]'); if (f && f.files && f.files[0] && A) startFile(f.files[0]); });
+  document.addEventListener("change", e => {
+    const f = e.target.closest && e.target.closest('[data-ail="file"]'); if (f && f.files && f.files[0] && A) startFile(f.files[0]);
+    const im = e.target.closest && e.target.closest('[data-ail="import"]'); if (im && im.files && im.files[0] && A) importEvents(im.files[0]);
+  });
+
+  /* ---------- Resultado del servicio de visión (events.jsonl o JSON del servicio) ----------
+     Solo usa las decisiones de punto: faltas de saque y ganadores. Lo dudoso (UNKNOWN o confianza baja)
+     se pregunta; lo de confianza media se confirma; solo lo de confianza alta se apunta solo. */
+  async function importEvents(file) {
+    let evs = [];
+    try {
+      const txt = await file.text(), t = txt.trim();
+      evs = t.startsWith("{") && !t.includes("\n{") ? (JSON.parse(t).events || []) : t.split("\n").filter(Boolean).map(l => JSON.parse(l));
+    } catch (_) { toast("No es un fichero de análisis válido"); return; }
+    const keep = evs.filter(e => ["FIRST_SERVE_FAULT", "SECOND_SERVE_FAULT", "POINT_WINNER", "UNKNOWN"].includes(e.type)).sort((a, b) => a.frame - b.frame);
+    A.queue = keep.map(e => ({ src: e, kind: e.type.includes("FAULT") ? "falta" : e.type === "POINT_WINNER" ? "punto" : "?", side: e.side || null,
+      conf: e.type === "UNKNOWN" ? "baja" : e.level, why: `${e.reason} · ${Math.floor(e.t / 60)}:${String(Math.round(e.t % 60)).padStart(2, "0")}` }));
+    toast(`${A.queue.length} decisiones del vídeo: ${A.queue.filter(q => q.conf === "alta").length} seguras, el resto te las pregunto`);
+    nextQueued();
+  }
+  function nextQueued() {
+    while (A && A.queue && A.queue.length && !A.pending && !A.st.done) {
+      const q = A.queue.shift(), st = A.st;
+      const w = q.side ? (q.side === "near" ? st.near : R.O(st.near)) : null;
+      const pred = { w, kind: q.kind === "?" ? "punto" : q.kind, why: q.why, conf: q.conf };
+      const meta = { from: "video", frame: q.src.frame, ev: [], cov: (q.src.evidence && q.src.evidence.coverage) || null };
+      if (q.conf === "alta" && (q.kind === "falta" || w)) { apply({ kind: q.kind, w, why: q.why }, "auto", meta); continue; }
+      A.pending = { pred, meta }; paintProp();
+    }
+  }
   document.addEventListener("click", e => {
     const b = e.target.closest("[data-ail]"); if (!b || !A) { const o = e.target.closest("[data-ai-open]"); if (o) open(o.dataset.aiOpen); return; }
     const k = b.dataset.ail, sd = b.dataset.side;
@@ -290,7 +320,7 @@
     if (k === "ok-pt") return apply({ kind: "punto", w: A.pending.pred.w, why: A.pending.pred.why }, "confirmado");
     if (k === "ok-fault") return apply({ kind: "falta" }, A.pending && A.pending.pred.kind.startsWith("falta") ? "confirmado" : "corregido");
     if (k === "pt-fix") return apply({ kind: "punto", w: sd }, "corregido");
-    if (k === "dismiss") { if (A.pending) A.log.push({ t: Date.now(), n: A.st.n, how: "ignorado", pred: { w: A.pending.pred.w, k: A.pending.pred.kind, why: A.pending.pred.why, c: A.pending.pred.conf }, final: null, ...A.pending.meta }); A.pending = null; return paintProp(); }
+    if (k === "dismiss") { if (A.pending) A.log.push({ t: Date.now(), n: A.st.n, how: "ignorado", pred: { w: A.pending.pred.w, k: A.pending.pred.kind, why: A.pending.pred.why, c: A.pending.pred.conf }, final: null, ...A.pending.meta }); A.pending = null; paintProp(); return nextQueued(); }
     if (k === "end") { if (confirm("¿Salir del Marcador IA? El marcador queda guardado y puedes seguir luego.")) { save("start"); close(); } }
   });
 

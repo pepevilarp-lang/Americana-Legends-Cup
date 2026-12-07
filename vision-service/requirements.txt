@@ -1,0 +1,7 @@
+numpy
+opencv-python-headless>=4.8
+fastapi
+uvicorn
+python-multipart
+# Opcional, para detectar jugadores. OJO: Ultralytics es AGPL-3.0 (ver docs/TENNIS_VISION_ANALISIS.md)
+ultralytics
