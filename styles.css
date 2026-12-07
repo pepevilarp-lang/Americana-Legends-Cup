@@ -1537,3 +1537,9 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
   body{padding-bottom:calc(62px + max(4px,calc(env(safe-area-inset-bottom,0px) - 22px)))}
   .toast{bottom:calc(max(4px,calc(env(safe-area-inset-bottom,0px) - 22px)) + 74px)}
 }
+.ico-new{display:flex;gap:14px;align-items:flex-start;margin:16px 0 4px;padding:14px;border-radius:20px;background:#F4E4BF;color:#1D3B2A;box-shadow:0 8px 22px rgba(11,42,107,.1)}
+.ico-new img{width:58px;height:58px;border-radius:14px;flex:none;box-shadow:0 4px 12px rgba(0,0,0,.18)}
+.ico-new b{font-family:"Inter Tight",system-ui,sans-serif}
+.ico-new>div>b{display:block;font-size:16px;margin-bottom:2px}
+.ico-new span{display:block;font-size:13.5px;line-height:1.4}
+.ico-new button{margin-top:10px;border:0;border-radius:12px;background:#1D4A2E;color:#fff;font:700 14px "Inter Tight",system-ui,sans-serif;padding:9px 16px}

@@ -449,3 +449,20 @@ function route(){
 }
 window.addEventListener("hashchange",route); route();
 })();
+
+/* Icono nuevo: en iPhone el icono de la pantalla de inicio no se actualiza solo (Android sí).
+   A quien usa la app instalada en iPhone se le explica una vez cómo cambiarlo. */
+(function(){
+  const KEY="am_icon_v2";
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  const standalone=navigator.standalone===true||(window.matchMedia&&matchMedia("(display-mode: standalone)").matches);
+  const seen=()=>{ try{ return localStorage.getItem(KEY)==="1"; }catch(e){ return true; } };
+  if(!ios||!standalone||seen()) return;
+  const base=VIEWS.hoy;
+  VIEWS.hoy=function(){
+    const h=base(); if(seen()) return h;
+    const card=`<div class="ico-new"><img src="apple-touch-icon.png?v=2" alt=""><div><b>Hay icono nuevo</b><span>El iPhone no lo cambia solo. Para verlo: mantén pulsado el icono de la app → <b>Eliminar app</b>. Luego, en Safari, abre esta web → <b>Compartir</b> → <b>Añadir a pantalla de inicio</b>. Al volver a entrar con tu cuenta de Google, todo sigue igual.</span><button data-ico-ok>Entendido</button></div></div>`;
+    const k=h.indexOf("</section>"); return k>=0?h.slice(0,k+10)+card+h.slice(k+10):card+h;
+  };
+  document.addEventListener("click",e=>{ if(e.target.closest("[data-ico-ok]")){ try{ localStorage.setItem(KEY,"1"); }catch(_){} Store.bump(); } });
+})();
