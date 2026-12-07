@@ -1530,3 +1530,10 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
 .lg-d{margin-left:auto;text-align:right;display:flex;flex-direction:column}.lg-d b{font:700 13.5px "Inter Tight",system-ui,sans-serif;text-transform:capitalize}.lg-d small{font-size:11.5px;color:var(--muted)}
 .mps-head h2{font-size:30px}
 .mp-hero .mp-chip:not(.ia):not(.live):not(.warn):not(.ok){background:rgba(255,255,255,.14);color:#fff}
+/* Barra inferior compacta: solo un poco de margen para la rayita del iPhone, sin hueco vacío debajo */
+@media (max-width:899px){
+  nav.tabs{padding-bottom:max(4px,calc(env(safe-area-inset-bottom,0px) - 22px))}
+  .tabs button{padding:8px 2px 6px}
+  body{padding-bottom:calc(62px + max(4px,calc(env(safe-area-inset-bottom,0px) - 22px)))}
+  .toast{bottom:calc(max(4px,calc(env(safe-area-inset-bottom,0px) - 22px)) + 74px)}
+}
