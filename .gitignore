@@ -1,1 +1,8 @@
 __pycache__/
+# Datos y pesos de entrenamiento: nunca en Git
+training/datasets/external/*/
+training/datasets/own/*/
+training/models/*/
+*.pt
+*.onnx
+kaggle.json
