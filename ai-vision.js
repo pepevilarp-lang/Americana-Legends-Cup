@@ -336,9 +336,27 @@
 
   /* ---------- Eventos: botes y golpes (con 2 fotogramas de retraso) ---------- */
   class EventDetector {
-    constructor(calib) { this.calib = calib; this.buf = []; this.events = []; }
+    constructor(calib) { this.calib = calib; this.buf = []; this.events = []; this.hist = []; }
+    /* ¿Es una bola parada? (las de repuesto en el suelo, o una que rueda). Una bola que viene de cara a la cámara
+       también se mueve poco en la imagen, pero solo un instante (< 1 s); una parada sigue en el mismo sitio 1,5 s.
+       Medido en vídeos de la liga: en juego, en 1,5 s la bola recorre siempre > 100 px (a 640×360); las paradas < 50. */
+    still() {
+      const h = this.hist; if (h.length < 25) return null;
+      const q = (v, f) => v[Math.floor(f * (v.length - 1))];          // percentiles: un punto suelto no estropea la medida
+      const xs = h.map(p => p[1]).sort((a, b) => a - b), ys = h.map(p => p[2]).sort((a, b) => a - b);
+      const box = [q(xs, 0.1), q(xs, 0.9), q(ys, 0.1), q(ys, 0.9)];
+      return Math.max(box[1] - box[0], box[3] - box[2]) < 50 * (this.scale || 1) ? box : null;
+    }
     push(p) {                                       // p: [i,x,y] o null
       if (!p) return null;
+      this.hist.push(p); while (this.hist.length && p[0] - this.hist[0][0] > 45) this.hist.shift();
+      const box = this.still(); this.isStill = !!box;
+      if (box) {
+        // los «botes» y «golpes» que salieron de esta bola antes de saber que estaba parada se anulan (e.void)
+        const m = 12 * (this.scale || 1), from = this.hist[0][0];
+        for (const e of this.events) if (e.i >= from && e.x > box[0] - m && e.x < box[1] + m && e.y > box[2] - m && e.y < box[3] + m) e.void = true;
+        this.buf = []; return null;
+      }
       const b = this.buf; b.push(p); if (b.length > 5) b.shift();
       if (b.length < 5) return null;
       const [A, B, C, D, E] = b; if (E[0] - A[0] > 8) return null;
@@ -376,33 +394,48 @@
        peloteo → cada bola tiene que pasar la red y botar dentro de la pista de individuales del rival;
                  si bota fuera, punto para el rival del que golpeó; si bota dos veces sin respuesta, punto para el que golpeó
        al final → si el saque bota dentro y nadie la toca, es un saque directo (ace)
-     Sobre la línea (±5 cm) o sin ver el golpe de saque, nunca decide con seguridad. */
-  const LINE = 0.05, CLEAR = 0.15;
+     Sobre la línea (±5 cm) o sin ver el golpe de saque, nunca decide con seguridad.
+     El tiempo también cuenta (ctx.fps, ctx.start = fotograma en que empezó el punto):
+       · un saque bota antes de FLY s; si el primer bote llega más tarde, no se vio el saque y no se juzga como saque
+       · si pasan más de GAP s sin ningún evento, se ha perdido la bola: no se sabe quién golpeó y se espera al siguiente golpe */
+  const LINE = 0.05, CLEAR = 0.15, FLY = 1.6, GAP = 2.5, EARLY = 2.5;
   function judge(events, ctx) {
     const { serverSide, deuce, coverage } = ctx;   // coverage: fracción de fotogramas del punto con bola seguida (0–1)
-    const sideOf = e => (e.g[1] < NET ? "near" : "far");
+    const fps = ctx.fps || 30, sideOf = e => (e.g[1] < NET ? "near" : "far");
     const other = s => (s === "near" ? "far" : "near");
-    let ev = events.filter(e => e.kind === "bote" || e.kind === "golpe");
+    let ev = events.filter(e => (e.kind === "bote" || e.kind === "golpe") && !e.void).sort((a, b) => a.i - b.i);
+    const t0 = ctx.start != null ? ctx.start : ev.length ? ev[0].i : 0;
     // el punto empieza en el golpe de saque: lo de antes (botar la bola, el lanzamiento) no cuenta
     const srvHit = ev.findIndex(e => e.kind === "golpe" && sideOf(e) === serverSide);
-    if (srvHit >= 0) ev = ev.slice(srvHit + 1);
-    else ev = ev.slice(Math.max(0, ev.findIndex(e => e.kind === "bote" && sideOf(e) !== serverSide)));
-    const seenServe = srvHit >= 0;
-    // confianza: baja un escalón si se vio poca bola o no se vio el golpe de saque
+    let serve = true, seenServe = srvHit >= 0;
+    if (seenServe) {
+      const at = ev[srvHit].i; ev = ev.slice(srvHit + 1);
+      const b = ev.find(e => e.kind === "bote");
+      if (b && b.i - at > FLY * fps) { serve = false; seenServe = false; }       // ese bote ya no es el del saque
+    } else {
+      const k = ev.findIndex(e => e.kind === "bote" && sideOf(e) !== serverSide);
+      // sin ver el golpe: el primer bote en el otro campo solo es el del saque si llega al principio del punto
+      if (k >= 0 && ev[k].i - t0 <= EARLY * fps) ev = ev.slice(k); else serve = false;
+    }
+    let lost = !serve, broke = !serve;                     // lost: no sabemos quién golpeó la última bola
+    // confianza: baja un escalón si se vio poca bola, no se vio el saque o se perdió la bola por el camino
     const q = c => {
-      const ok = coverage >= 0.65 && seenServe;
+      const ok = coverage >= 0.65 && seenServe && !broke;
       return ok ? c : c === "alta" ? "media" : "baja";
     };
     if (!ev.some(e => e.kind === "bote")) return { w: null, why: "No he visto ningún bote", conf: "baja" };
-    let hitter = serverSide, serve = true, bounces = 0;
+    let hitter = lost ? null : serverSide, bounces = 0, prev = null;
     for (const e of ev) {
       const s = sideOf(e);
+      if (prev != null && e.i - prev > GAP * fps) { lost = broke = true; hitter = null; serve = false; }
+      prev = e.i;
       if (e.kind === "golpe") {
         if (serve) continue;                               // nadie puede golpear el saque antes de que bote
         if (s === hitter && bounces === 0) continue;       // el mismo jugador otra vez sin bote: es la misma jugada
-        hitter = s; bounces = 0; continue;
+        hitter = s; bounces = 0; lost = false; continue;
       }
       // bote
+      if (lost) continue;                                  // no sabemos de quién era esta bola
       if (serve) {
         if (s === serverSide) return { w: null, kind: "falta", why: "El saque no pasa la red", conf: q("media") };
         const mb = margin(e.g[0], e.g[1], ...serviceBox(serverSide, deuce));
@@ -420,7 +453,8 @@
       return { w: hitter, kind: "punto", why: "Doble bote", conf: q("media") };
     }
     if (serve) return { w: null, why: "No he visto botar el saque", conf: "baja" };
-    if (bounces === 1 && hitter === serverSide && !ev.some(e => e.kind === "golpe" && sideOf(e) !== serverSide))
+    if (lost || !hitter) return { w: null, why: "He perdido la bola antes del final del punto", conf: "baja" };
+    if (!broke && bounces === 1 && hitter === serverSide && !ev.some(e => e.kind === "golpe" && sideOf(e) !== serverSide))
       return { w: serverSide, kind: "punto", ace: true, why: "Saque directo: nadie la toca", conf: coverage >= 0.8 && seenServe ? "media" : "baja" };
     if (bounces === 1) return { w: hitter, kind: "punto", why: "Bota dentro y nadie la devuelve", conf: "baja" };
     return { w: null, why: "No veo dónde bota la última bola", conf: "baja" };

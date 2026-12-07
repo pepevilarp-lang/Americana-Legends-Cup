@@ -85,6 +85,23 @@ Lectura honesta:
 - **El juez sigue devolviendo casi siempre confianza baja o media → pregunta.** Es lo correcto.
 - El servicio de visión en Python mantiene su detector: probé los mismos filtros y perdía golpes reales, así que no se cambió.
 
+### Dos puntos completos con resultado conocido (7 dic. 2026)
+
+Vídeos de la liga con el ganador conocido: (1) saca Álvaro, lado de la cámara, y gana Álvaro; (2) saca Joan, lado contrario, y gana Marcos, lado de la cámara. Grabados **a mano siguiendo al jugador, con zoom** (el 1 en vertical y con cambio de objetivo), y llegan comprimidos (1024×576, ~1 Mbit/s).
+
+| | Vídeo 1 | Vídeo 2 |
+|---|---|---|
+| Cámara fija virtual (cada fotograma llevado a uno de referencia, SIFT + RANSAC) | 876/876 fotogramas | 945/945 fotogramas |
+| Fotogramas con bola | 31 % → **13 %** al quitar las bolas paradas | 6 % |
+| Juez **antes** | «Falta de saque», confianza media ❌ | «Saque fuera del cuadro (590 cm)», media ❌ |
+| Juez **ahora** | No decide, pregunta ✅ | No decide, pregunta ✅ |
+| Golpes por sonido (prueba fuera de la app) | detecta el saque (1,16 s) | 7/7 golpes del jugador cercano; los del lejano más flojos y con falsas alarmas |
+
+Fallos encontrados y corregidos:
+- El juez tomaba un bote de **mitad de punto** (15–18 s después) como el bote del saque. Ahora el tiempo cuenta: un saque bota antes de 1,6 s, y tras 2,5 s sin eventos se da la bola por perdida hasta el siguiente golpe (`judge(…, { start, fps })`).
+- La app cerraba el punto tras **1,5 s sin ver la bola**: el punto 1 se habría partido en 7 trozos y habría preguntado quién ganó a los 1,2 s. Ahora son 3,5 s, medidos en tiempo y no en fotogramas.
+- Las **bolas de repuesto en el suelo** se colaban como botes cuando la cámara se mueve. Una bola que sigue en el mismo sitio 1,5 s está parada: se ignora y se anulan los eventos que dio antes (`e.void`). Una bola que viene de cara a la cámara también se mueve poco en la imagen, pero menos de 1 s, así que no se confunde.
+
 Qué mejoraría más, por orden:
 1. Cámara **fija**, **alta** y centrada detrás del fondo.
 2. Detector neuronal propio (TrackNet entrenado con partidos de la liga, ver `training/`).
