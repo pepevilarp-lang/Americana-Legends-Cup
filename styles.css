@@ -1226,3 +1226,90 @@ a.btn{display:inline-block;text-decoration:none;text-align:center}
 .ev-rv{background:rgba(255,158,122,.1);border:1px solid rgba(255,158,122,.35);border-radius:16px;color:#fff;padding:14px 16px;margin:0 0 12px}
 .ev-rv small{display:block;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#FF9E7A}
 .ev-rv p{margin:6px 0 0}.ev-rv b{color:var(--ball)}
+
+/* ===== Navegación: barra de 5 secciones (abajo en el móvil, arriba en el ordenador) ===== */
+.tabs-in{gap:2px}
+.tabs button{display:flex;align-items:center;gap:8px}
+.nb-ico{position:relative;display:inline-flex}
+.nb-ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.nb-badge{position:absolute;top:-6px;right:-9px;min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#FF4D4D;color:#fff;font:700 10.5px/17px system-ui,sans-serif;font-style:normal;text-align:center;box-shadow:0 0 0 2px var(--navy)}
+@media (max-width:899px){
+  nav.tabs{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:30;background:rgba(6,23,63,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 -1px 0 rgba(255,255,255,.1);padding-bottom:env(safe-area-inset-bottom,0px)}
+  .tabs-in{overflow:visible;justify-content:space-around}
+  .tabs button{flex:1;flex-direction:column;gap:3px;padding:9px 2px 8px;border-bottom:0;border-top:3px solid transparent;font-size:11px;font-weight:600;color:rgba(191,215,255,.75)}
+  .tabs button[aria-current="page"]{color:#fff;border-top-color:var(--ball);border-bottom:0}
+  .tabs button[aria-current="page"] .nb-ico svg{stroke:var(--ball)}
+  .nb-ico svg{width:23px;height:23px}
+  body{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  .toast{bottom:calc(env(safe-area-inset-bottom,0px) + 80px)}
+}
+.subnav{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:2px 0 6px;padding:2px 0}
+.subnav::-webkit-scrollbar{display:none}
+.subnav button{flex:none;border:2px solid var(--navy);background:#fff;color:var(--navy);border-radius:999px;padding:7px 15px;font-weight:700;font-size:14px}
+.subnav button[aria-pressed="true"]{background:var(--navy);color:#fff}
+
+/* ===== Más ===== */
+.mas-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.mas-card{display:flex;align-items:center;gap:14px;text-align:left;background:#fff;border:0;border-radius:16px;padding:15px 16px;box-shadow:0 1px 0 var(--rule),0 6px 18px rgba(11,42,107,.07);color:var(--ink);text-decoration:none;font:inherit}
+.mas-card b{display:block;font-size:16px}
+.mas-card small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.mas-ico{width:42px;height:42px;flex:none;border-radius:12px;background:var(--paper);display:grid;place-items:center;font-size:21px}
+.mas-go{margin-left:auto;font-size:24px;color:var(--muted)}
+.mas-card.warn{box-shadow:inset 0 0 0 2px #FF4D4D}
+.mas-card.warn small{color:#C62828;font-weight:600}
+
+/* ===== Inicio · Tu próximo partido ===== */
+.nx{margin:16px 0 6px;border-radius:22px;padding:18px;color:#fff;background:radial-gradient(120% 90% at 100% 0%,#3E86E8 0%,transparent 55%),linear-gradient(150deg,#0B2A6B,#06173F);box-shadow:0 14px 34px rgba(6,23,63,.28)}
+.nx.live{background:radial-gradient(120% 90% at 100% 0%,#FF4D4D 0%,transparent 55%),linear-gradient(150deg,#5a1020,#06173F)}
+.nx.calm{background:linear-gradient(150deg,#123a7a,#0B2A6B)}
+.nx-top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.nx-top small{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--ball)}
+.nx-j{font-size:12px;font-weight:700;color:var(--ice);background:rgba(255,255,255,.1);padding:3px 9px;border-radius:999px}
+.nx-vs{display:flex;align-items:center;gap:10px;margin:12px 0 6px}
+.nx-vs .av{width:46px;height:46px}
+.nx-vs>b{font-size:13px;color:var(--ice);font-weight:700}
+.nx-name{margin-left:6px}.nx-name small{display:block;font-size:12px;color:var(--ice)}.nx-name strong{font-size:20px;line-height:1.1}
+.nx-when{margin:6px 0 2px;font-size:17px;font-weight:600}
+.nx-when b{color:var(--ball)}
+.nx-auto{margin:4px 0 0;font-size:13px;color:var(--ice)}
+.nx-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.nx-btns .btn,.nx-go{border-radius:12px}
+.nx-btns .btn.ghost{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.35)}
+.nx-go{margin-top:14px;width:100%}
+.nx-un{background:none;border:0;color:var(--ice);text-decoration:underline;font:inherit;font-size:13px;padding:10px 0 0;cursor:pointer}
+.nx-un.sure{color:#FF8A8A;font-weight:700}
+.nx-fixed{background:var(--paper);border-radius:12px;padding:10px 12px;margin-bottom:12px;font-size:14px;color:var(--ink)}
+.nx-fixed .nx-un{color:#C62828;padding:0}
+
+/* ===== Partidos · calendario del mes ===== */
+.cal-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.mc-bar{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+.mc-bar h3{margin:0;text-transform:capitalize;font-size:20px}
+.mc-nav{width:40px;height:40px;border-radius:50%;border:2px solid var(--navy);background:#fff;color:var(--navy);font-size:22px;line-height:1;font-weight:700}
+.mc-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.mc-h{text-align:center;font-size:12px;font-weight:700;color:var(--muted);padding-bottom:2px}
+.mc-d{position:relative;aspect-ratio:1/1.12;min-height:48px;border:0;border-radius:10px;background:#fff;padding:5px 3px 3px;display:flex;flex-direction:column;align-items:center;gap:3px;font:inherit;color:var(--ink);box-shadow:inset 0 0 0 1px var(--rule)}
+.mc-d.jo{background:#E3EDFD}.mc-d.je{background:#EEF7D2}
+.mc-d.past{opacity:.62}
+.mc-d b{font-size:13px;font-weight:700}
+.mc-d.today b{background:var(--navy);color:#fff;border-radius:50%;width:22px;height:22px;display:grid;place-items:center;font-size:12px}
+.mc-d.sel{box-shadow:inset 0 0 0 2px var(--navy);opacity:1}
+.mc-av{display:flex;flex-wrap:wrap;justify-content:center;gap:1px}
+.mc-av img{width:19px;height:19px;border-radius:50%;object-fit:cover;box-shadow:0 0 0 2px var(--c)}
+.mc-av img.done{filter:grayscale(1);opacity:.7}
+.mc-av em{font-size:10px;font-style:normal;font-weight:700;color:var(--muted)}
+@media (min-width:700px){ .mc-d{aspect-ratio:auto;min-height:82px} .mc-av img{width:26px;height:26px} }
+.mc-leg{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 0}
+.mc-leg .lg{display:inline-block;width:12px;height:12px;border-radius:3px}.lg.jo{background:#E3EDFD}.lg.je{background:#EEF7D2}.lg.td{background:var(--navy);border-radius:50%}
+.mc-day{margin-top:16px}.mc-day h3{margin:0 0 8px;text-transform:capitalize}
+.mc-nod{margin-top:22px}
+
+/* ===== Agenda obligatoria ===== */
+.agw-must{background:rgba(227,255,59,.12);border:1px solid rgba(227,255,59,.4);color:#fff;border-radius:14px;padding:10px 12px;font-size:14px;margin:0 0 14px}
+.agw-must b{color:var(--ball)}
+.agw-count{border-radius:14px;padding:10px 12px;margin:4px 0 14px;background:rgba(255,77,77,.14);border:1px solid rgba(255,77,77,.45)}
+.agw-count b{font-size:22px}
+.agw-count small{display:block;font-size:12.5px;opacity:.85;margin-top:2px}
+.agw-count.ok{background:rgba(227,255,59,.12);border-color:rgba(227,255,59,.5)}
+.agw-count.ok b{color:var(--ball)}
+@media (min-width:900px){ .tabs button{gap:12px} }
