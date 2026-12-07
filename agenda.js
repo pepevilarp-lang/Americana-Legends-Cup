@@ -158,14 +158,30 @@ function alertRow(a){
    INICIO · «Tus partidos»: la IA pone la fecha de cada partido y tú solo la confirmas o la cambias
    ===================================================================== */
 const MP={open:null, custom:null};
-function iaPick(m){   // la fecha que pondría la IA ahora mismo (misma lógica que el aviso de las 8:00)
-  const w=windowOf(m); if(!w||w.start>today()) return null;
-  try{ return AC.autoPick({a:m.a,b:m.b,avA:Agenda.avail[m.a],avB:Agenda.avail[m.b],today:today(),nowHour:nowHour(),winStart:w.start,winEnd:w.end,
-    busy:busyMap(m.id),prefTime:AC.prefTimes(allMatches().filter(x=>x.time),m.a,m.b),hist:histMap()}); }catch(_){ return null; }
+/* Plan de la IA para TODOS los partidos sin fecha, de uno en uno (como el aviso de las 8:00):
+   cada fecha que propone o que alguien acepta ocupa ese día a los dos, así nunca propone dos partidos a la vez */
+let IAP={sig:"",plan:{}};
+function iaPlan(){
+  const t=today(), all=allMatches();
+  const sig=t+"|"+all.map(m=>m.id+(m.date||"")+(m.time||"")+(m.status||"")).join(",")+"|"+JSON.stringify(Agenda.avail).length;
+  if(IAP.sig===sig) return IAP.plan;
+  const old=AC.addDays(t,-3), busy={}, plan={};
+  all.forEach(m=>{ if(m.date&&!(m.date<old&&!result(m))) [m.a,m.b].forEach(p=>(busy[p]=busy[p]||[]).push(m.date)); });
+  const dated=all.filter(x=>x.date&&x.time&&x.status!=="wo"), hist=histMap();
+  all.filter(m=>!result(m)&&m.status!=="wo"&&m.status!=="live"&&(!m.date||m.date<old)&&FX[m.id]).sort((x,y)=>x.j-y.j).forEach(m=>{
+    const w=windowOf(m); if(!w||w.start>t) return;
+    let s=null;
+    try{ s=AC.autoPick({a:m.a,b:m.b,avA:Agenda.avail[m.a],avB:Agenda.avail[m.b],today:t,nowHour:nowHour(),winStart:w.start,winEnd:w.end,busy,prefTime:AC.prefTimes(dated,m.a,m.b),hist}); }catch(_){}
+    if(!s) return;
+    plan[m.id]=s; [m.a,m.b].forEach(p=>(busy[p]=busy[p]||[]).push(s.date));
+  });
+  IAP={sig,plan}; return plan;
 }
+const iaPick=m=>iaPlan()[m.id]||null;
 function alts(m){   // otras fechas que os van bien (para cambiar)
   const pd=plannerData(m); if(!pd) return [];
-  const r=pd.r; return [...r.slots,...r.pending].filter(s=>!(m.date&&s.date===m.date)).sort((x,y)=>x.date.localeCompare(y.date)).slice(0,4);
+  const plan=iaPlan(), taken=new Set(Object.entries(plan).filter(([id,x])=>id!==m.id&&[FX[id].a,FX[id].b].some(p=>p===m.a||p===m.b)).map(([,x])=>x.date));
+  const r=pd.r; return [...r.slots,...r.pending].filter(s=>!(m.date&&s.date===m.date)&&!taken.has(s.date)).sort((x,y)=>x.date.localeCompare(y.date)).slice(0,4);
 }
 const relDay=d=>{ const n=AC.diff(today(),d); return n===0?"Hoy":n===1?"Mañana":n===-1?"Ayer":n<0?`Hace ${-n} días`:`En ${n} días`; };
 function mpCard(m,me,hero){
@@ -179,7 +195,7 @@ function mpCard(m,me,hero){
     when=`<div class="mp-when"><b>${esc(AC.fmtDay(m.date))}</b>${m.time?`<span>${esc(m.time)}</span>`:""}<small>${relDay(m.date)}${m.court?" · "+esc(m.court):""}</small></div>`;
     main=`<button class="btn ball" data-x="ical" data-id="${m.id}">📅 A mi calendario</button>`; }
   else if(ia){ chip=`<span class="mp-chip ia">✦ La IA propone</span>`;
-    when=`<div class="mp-when"><b>${esc(AC.fmtDay(ia.date))}</b><span>${esc(ia.time)}</span><small>${ia.blind?"Hora típica: rellenad la agenda y la IA afina":ia.byHistory?"Es cuando soléis jugar":"Os va bien a los dos"}</small></div>`;
+    when=`<div class="mp-when"><b>${esc(AC.fmtDay(ia.date))}</b><span>${esc(ia.time)}</span><small>${ia.blind?"Hora típica: rellenad la agenda y la IA afina":ia.byHistory?"Es cuando soléis jugar":ia.byAgendaOf?(ia.byAgendaOf===me?`Según tu agenda · falta la de ${nm(riv)}`:`Según la agenda de ${nm(riv)}`):"Os va bien a los dos"}</small></div>`;
     main=`<button class="btn ball" data-mp-set="${m.id}" data-key="${esc(ia.date+"|"+ia.time)}">✓ Me va bien</button>`; }
   else { chip=`<span class="mp-chip warn">Buscando hueco</span>`; when=`<div class="mp-when"><b>Sin hueco común</b><small>${filled(me)?`Falta la agenda de ${nm(riv)}`:"Rellena tu agenda y la IA lo fija"}</small></div>`;
     main=filled(me)?`<button class="btn ball" data-ag-ask="${m.id}">🔔 Pedírselo a ${nm(riv)}</button>`:`<button class="btn ball" data-ag-wizard>Mi agenda</button>`; }
