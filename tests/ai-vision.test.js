@@ -39,4 +39,44 @@ t("doble bote en el mismo lado → punto del otro", () => {
   const r = V.judge([ev(0, "golpe", 7, -0.3), ev(20, "bote", 3, 15), ev(30, "bote", 3.5, 19)], { serverSide: "near", deuce: true, coverage: 0.9 });
   assert.strictEqual(r.w, "near");
 });
+// ---- el juez entiende el juego ----
+const J = (evs, cov = 0.9, extra = {}) => V.judge(evs, { serverSide: "near", deuce: true, coverage: cov, ...extra });
+const SRV = ev(0, "golpe", 7, -0.3), IN_BOX = ev(20, "bote", 3, 15);
+t("saque a la red (bota en su campo) → falta", () => { const r = J([SRV, ev(15, "bote", 6, 8)]); assert.strictEqual(r.kind, "falta"); });
+t("saque sobre la línea → no decide", () => { const r = J([SRV, ev(20, "bote", 3, V.LEN - V.SB + 0.02)]); assert.strictEqual(r.conf, "baja"); });
+t("resto a la red → punto del que saca", () => { const r = J([SRV, IN_BOX, ev(35, "golpe", 3, 21), ev(45, "bote", 4, 18)]); assert.strictEqual(r.w, "near"); assert.match(r.why, /red/); });
+t("intercambio largo y bola fuera de fondo → punto del que no la tiró", () => {
+  const r = J([SRV, IN_BOX, ev(35, "golpe", 3, 21), ev(50, "bote", 5, 6), ev(60, "golpe", 5, 1), ev(75, "bote", 5, V.LEN + 0.8)]);
+  assert.strictEqual(r.w, "far"); assert.match(r.why, /fuera/);
+});
+t("pasillo de dobles cuenta como fuera (individuales)", () => {
+  const r = J([SRV, IN_BOX, ev(35, "golpe", 3, 21), ev(50, "bote", V.AL - 0.7, 6)]);
+  assert.strictEqual(r.w, "near");
+});
+t("saque directo → ace del que saca", () => { const r = J([SRV, IN_BOX]); assert.strictEqual(r.w, "near"); assert.ok(r.ace); });
+t("sin ver el golpe de saque nunca es «alta»", () => { const r = J([IN_BOX, ev(35, "golpe", 3, 21), ev(50, "bote", 0.2, 5)]); assert.notStrictEqual(r.conf, "alta"); });
+t("botar la bola antes de sacar no cuenta", () => { const r = J([ev(-30, "bote", 7, -0.5), ev(-20, "bote", 7, -0.5), SRV, IN_BOX, ev(35, "golpe", 3, 21), ev(50, "bote", 0.2, 5)]); assert.strictEqual(r.w, "near"); assert.strictEqual(r.conf, "alta"); });
+// ---- ajuste fino a las líneas: imagen sintética con las líneas pintadas y toques con error ----
+t("el ajuste a las líneas corrige toques imprecisos", () => {
+  const w = 640, h = 360, data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { data[i * 4] = 190; data[i * 4 + 1] = 95; data[i * 4 + 2] = 60; data[i * 4 + 3] = 255; }   // tierra batida
+  const Hc = [[50, 32, 40], [0, -5.78, 340], [0, 0.1, 1]], P = (x, y) => V.apply(Hc, x, y);
+  for (const [[ax, ay], [bx, by]] of V.courtLines().slice(0, 9)) for (let k = 0; k <= 600; k++) {
+    const [x, y] = P(ax + (bx - ax) * k / 600, ay + (by - ay) * k / 600);
+    for (let dx = 0; dx <= 1; dx++) for (let dy = 0; dy <= 1; dy++) { const X = Math.round(x) + dx, Y = Math.round(y) + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const i = (Y * w + X) * 4; data[i] = data[i + 1] = data[i + 2] = 235; }
+  }
+  const good = V.calibrate(V.CALIB.map(c => P(c.m[0], c.m[1])));
+  const noisy = V.calibrate(V.CALIB.map((c, k) => { const [x, y] = P(c.m[0], c.m[1]); return [x + [4, -5, 3, -4, 5, -3][k], y + [-3, 4, 5, -4, -2, 3][k]]; }));
+  assert.ok(good && noisy);
+  const r = V.refineCalib(noisy, { data, width: w, height: h }); assert.ok(r && r.refined, "no se ha ajustado");
+  const err = c => { const p = V.apply(c.H, ...P(V.AL, V.LEN)); return Math.hypot(p[0] - V.AL, p[1] - V.LEN); };   // esquina del fondo lejano, en metros
+  assert.ok(err(r) < err(noisy) / 2, `antes ${err(noisy).toFixed(2)} m, después ${err(r).toFixed(2)} m`);
+});
+t("sin líneas visibles no se inventa el ajuste", () => {
+  const w = 640, h = 360, data = new Uint8ClampedArray(w * h * 4).fill(120);
+  assert.strictEqual(V.refineCalib(V.calibrate(taps), { data, width: w, height: h }), null);
+});
+t("la bola de verdad sí, el cordaje de la raqueta no (saturación)", () => {
+  assert.ok(V.isBall(230, 220, 70)); assert.ok(!V.isBall(205, 190, 160));
+});
 console.log(n + " pruebas de visión superadas");

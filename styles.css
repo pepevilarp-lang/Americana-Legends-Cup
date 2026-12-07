@@ -1701,16 +1701,16 @@ body.mc-on{overflow:hidden}
 .mc-stage:fullscreen{border-radius:0;margin:0;aspect-ratio:auto;width:100%;height:100%}
 /* marcador sobre el vídeo y grande */
 .mc-sb{background:rgba(5,11,31,.86);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border-radius:12px;padding:6px 8px;min-width:200px;box-shadow:0 8px 22px rgba(0,0,0,.4)}
-.mc-sbr{display:flex;align-items:center;gap:7px;padding:3px 0;border-left:3px solid var(--c);padding-left:7px}
-.mc-sbr img{width:22px;height:22px;border-radius:50%;object-fit:cover}
-.mc-sbr b{flex:1;font:800 14px "Inter Tight",system-ui,sans-serif;white-space:nowrap}
+.mc-r{display:flex;align-items:center;gap:7px;padding:3px 0;border-left:3px solid var(--c);padding-left:7px}
+.mc-r img{width:22px;height:22px;border-radius:50%;object-fit:cover}
+.mc-r b{flex:1;font:800 14px "Inter Tight",system-ui,sans-serif;white-space:nowrap}
 .mc-srv{width:7px;height:7px;border-radius:50%}.mc-srv.on{background:var(--ball);box-shadow:0 0 8px var(--ball)}
 .mc-set{font:800 14px "Inter Tight",system-ui,sans-serif;min-width:14px;text-align:center;opacity:.65}.mc-set.cur{opacity:1}.mc-set sup{font-size:9px}
 .mc-gp{background:var(--ball);color:#06173F;border-radius:6px;min-width:32px;text-align:center;font:900 15px "Inter Tight",system-ui,sans-serif;padding:1px 5px;animation:gpPop .35s cubic-bezier(.2,.9,.3,1.4)}
 @keyframes gpPop{from{transform:scale(.6)}to{transform:none}}
 .mc-chip{margin-top:4px}.mc-chip em{font-style:normal;font-size:11px;font-weight:800;background:rgba(255,255,255,.12);border-radius:6px;padding:2px 7px}.mc-chip em.hot{background:#FF4D4D}
 .mc-big{padding:14px 12px 0}.mc-big .mc-sb{min-width:0;padding:10px 12px;border-radius:16px;background:linear-gradient(160deg,#0B2A6B,#06173F)}
-.mc-big .mc-sbr{padding:7px 0 7px 10px}.mc-big .mc-sbr img{width:40px;height:40px}.mc-big .mc-sbr b{font-size:19px}
+.mc-big .mc-r{padding:7px 0 7px 10px}.mc-big .mc-r img{width:40px;height:40px}.mc-big .mc-r b{font-size:19px}
 .mc-big .mc-set{font-size:22px;min-width:24px}.mc-big .mc-gp{font-size:22px;min-width:52px;border-radius:9px;padding:3px 8px}.mc-big .mc-srv{width:10px;height:10px}
 .mc-tabs{position:sticky;top:calc(56px + env(safe-area-inset-top,0px));z-index:5;display:flex;gap:4px;padding:10px 12px;background:#030B22;overflow-x:auto}
 .mc-tabs button{flex:1;border:0;border-radius:999px;background:rgba(255,255,255,.08);color:#fff;font:800 13.5px "Inter Tight",system-ui,sans-serif;padding:9px 12px;white-space:nowrap}
@@ -1752,3 +1752,10 @@ body.mc-on{overflow:hidden}
 /* en la tarjeta de cambio de lado y en la pantalla final (fondo oscuro) */
 .ail-cho .vz-head{margin-top:6px}.ail-cho .vz-src{display:none}.ail-cho{width:min(520px,94%)}
 .lv .vz{margin-top:6px}.lv .vz-head img{width:28px;height:28px}
+/* ficha del partido: bloque de directo arriba */
+.sheet-live{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}.sheet-live .ail-entry,.sheet-live .mc-ctas{margin:0}
+.ail-card.wide{width:min(560px,94vw);max-height:92vh;overflow:auto}
+.lv-set.cur{opacity:1}.lv-set{opacity:.75}
+/* cambio de lado en un móvil en horizontal: lo esencial y el botón siempre a mano */
+.ail-cho .btn{position:sticky;bottom:0;margin-top:8px}
+@media (max-height:520px){.ail-cho{padding:10px 14px;max-height:94%}.ail-cho .vz-mom,.ail-cho .vz-sets{display:none}.ail-cho .vz-head{margin:4px 0 8px}.ail-cho .vz-sec{padding:8px 10px 2px}.ail-cho b{font-size:18px}}

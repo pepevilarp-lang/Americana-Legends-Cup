@@ -16,23 +16,22 @@ Conclusión: el Marcador IA debe ser **una pieza más de la ficha del partido** 
 
 ```
 Cámara del móvil (o vídeo grabado)
-      │  640×360, ~30 fps, todo en el propio móvil (el vídeo no se sube a ningún sitio)
+      │  640×360, ~30 fps, todo en el propio móvil
       ▼
-ai-vision.js ── calibración 6 puntos → homografía imagen ↔ pista (metros)
-             ── bola: color amarillo + movimiento entre 3 fotogramas + compensación de vibración
-             ── seguimiento por tramos coherentes (sin zigzags imposibles)
-             ── eventos: botes y golpes (cambios bruscos de trayectoria) proyectados a la pista
-             ── juez: propone {ganador, motivo, confianza alta/media/baja}
+ai-vision.js ── calibración 4–6 toques → homografía imagen ↔ pista (metros)
+             ── ajuste fino a las líneas blancas (cientos de puntos: corrige el error del dedo)
+             ── bola: color + movimiento entre 3 fotogramas, movimiento de la cámara ajustado al píxel,
+                saturación y aislamiento (descarta raqueta y bordes de línea), búsqueda fina cerca de la previsión
+             ── seguimiento por tramos coherentes · eventos: botes y golpes proyectados a la pista
+             ── juez: sigue el punto como un árbitro (saque al cuadro cruzado, red, fuera, doble bote, ace)
       ▼
-ai-live.js ── ALTA → se apunta sola (con «Deshacer») · MEDIA → pide confirmar · BAJA → pregunta
-           ── botones manuales siempre disponibles (punto, falta, let, deshacer)
+ai-live.js ── cámara del partido: ALTA → se apunta sola · MEDIA → confirmar · BAJA → pregunta;
+              botones siempre a mano; un clip por punto (repeticiones); retransmisión
       ▼
-ai-rules.js ── motor de reglas determinista: 15-30-40, iguales/ventaja, tie-break, super TB,
-               orden de saque, 1.º/2.º saque, let, doble falta, cambios de lado, estadísticas
-      ▼
-Firestore matches/<id>  { status, sets, ai: { st (estado completo), log (cada decisión) } }
-      ▼
-Espectadores (ficha del partido: «En juego · 30-15 · saca Pepe»), avisos, clasificación, crónica
+ai-rules.js ── motor de reglas determinista (15-30-40, tie-break, super TB, saque, cambios de lado)
+tlc-score.js ── marcador compartido en Firestore (transacciones, deshacer, historial punto a punto)
+tlc-stats.js ── estadísticas medidas con el marcador (saque, resto, bolas de break, dominio, sets)
+tlc-live.js ── TLC LIVE: vídeo de móvil a móvil, Match Center, repeticiones para los espectadores
 ```
 
 **Por qué así y no otra cosa**
@@ -70,22 +69,26 @@ Espectadores (ficha del partido: «En juego · 30-15 · saca Pepe»), avisos, cl
 
 ## 4. Resultados reales con los vídeos de prueba
 
-Medido con `tests/ai-vision-video.js` (mismo código que corre en el móvil) sobre los dos vídeos de La Americana (1024×576, 30 fps, grabados a mano):
+Medido con `tests/ai-vision-video.js` (mismo código y misma resolución que en el móvil, 640×360) sobre los dos vídeos de La Americana (grabados a mano). «Correctas» = posiciones de la trayectoria que, revisadas a ojo, son de verdad la bola (muestras de 35–48 por vídeo).
 
-| Vídeo | Fotogramas | Con bola seguida | Tiempo por fotograma (servidor) |
-|---|---|---|---|
-| Punto 1 (saque + peloteo) | 420 | 36 % | ~24 ms |
-| Punto 2 (saque + peloteo) | 329 | 58 % | ~21 ms |
+| | Antes (nov. 2026) | Ahora (dic. 2026) |
+|---|---|---|
+| Posiciones correctas de la trayectoria | 57 % (v3) · 67 % (v4) | **95 % · 90 %** |
+| Fotogramas con bola bien seguida (cobertura × acierto) | 9,5 % · 10,4 % | 9,5 % · 12,3 % |
+| Falsos positivos principales | cordaje de la raqueta, bordes de línea | casi ninguno |
+| Tiempo por fotograma (servidor) | ~8 ms | ~12 ms |
+
+Calibración con toques imprecisos (±6 px, como un dedo en el móvil), comparada con la calibración automática: error medio en las líneas **4,9 → 1,0 px** (v3) y **6,7 → 1,6 px** (v4); en el suelo, en el peor de tres puntos de control (incluido el fondo lejano), **140 → 46 cm** y **122 → 43 cm**. El ajuste se aplica en 46 de 47 y 55 de 57 pruebas; en 6 queda algo peor que sin ajustar. Ya no se rechazan calibraciones por unos píxeles de error.
 
 Lectura honesta:
-- La bola del lado de la cámara se sigue razonablemente; la del fondo contrario mide 2–3 píxeles y se pierde.
-- Los vídeos están grabados **a mano**: el movimiento de la cámara genera falsos positivos aunque se compense.
-- **Con estos datos el juez casi siempre devuelve confianza baja o media → pregunta al jugador.** Es el comportamiento correcto: no se inventa puntos.
+- Lo que se ve ahora es casi siempre la bola, pero se sigue viendo en pocos fotogramas: la bola del fondo mide 1–2 píxeles a 640×360 y los vídeos están grabados a mano.
+- **El juez sigue devolviendo casi siempre confianza baja o media → pregunta.** Es lo correcto.
+- El servicio de visión en Python mantiene su detector: probé los mismos filtros y perdía golpes reales, así que no se cambió.
 
 Qué mejoraría más, por orden:
-1. Cámara **fija** (trípode o valla), lo más **alta** posible, centrada detrás del fondo.
-2. Más resolución y 60 fps.
-3. Fase 2: red neuronal específica para la bola (TrackNet en el móvil con ONNX/WebGPU, o en servidor).
+1. Cámara **fija**, **alta** y centrada detrás del fondo.
+2. Detector neuronal propio (TrackNet entrenado con partidos de la liga, ver `training/`).
+3. Más resolución para la mitad lejana (ahora se analiza a 640×360 para no fundir la batería).
 
 ## 5. Aprendizaje: cómo mejora de verdad (no «por guardar partidos»)
 
