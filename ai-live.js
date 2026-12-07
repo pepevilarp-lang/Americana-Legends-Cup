@@ -301,7 +301,7 @@
     }
   }
   document.addEventListener("click", e => {
-    const b = e.target.closest("[data-ail]"); if (!b || !A) { const o = e.target.closest("[data-ai-open]"); if (o) open(o.dataset.aiOpen); return; }
+    const b = e.target.closest("[data-ail]"); if (!b || !A) { const o = e.target.closest("[data-ai-open]"); if (o && isAdm()) open(o.dataset.aiOpen); return; }
     const k = b.dataset.ail, sd = b.dataset.side;
     if (k === "close") return close();
     if (k === "cam") return startCam();
@@ -325,12 +325,14 @@
   });
 
   /* ---------- En la ficha del partido: botón y, para quien mira, el juego en curso ---------- */
+  const isAdm = () => { try { return !!(typeof Store !== "undefined" && Store.isAdmin); } catch (e) { return false; } };
   const prevOpen = window.openMatch;
   window.openMatch = function (id) {
     const r = prevOpen.apply(this, arguments);
     try {
       const m = getMatch(id), body = document.querySelector("#modal .sheet-body");
-      if (body && m && m.a && m.b && !result(m) && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      // Beta privada: solo el organizador (admins) ve el Marcador IA y su seguimiento
+      if (body && m && m.a && m.b && !result(m) && isAdm() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
         const live = m.status === "live" && m.ai && m.ai.st && !m.ai.st.done;
         let html = `<div class="ail-entry"><button class="btn ball" data-ai-open="${id}">🤖 Marcador IA <small>beta</small></button><span>La IA sigue la bola con la cámara y lleva el marcador. Tú confirmas cuando duda.</span></div>`;
         if (live) { const L = R.label(m.ai.st), srv = R.server(m.ai.st);
