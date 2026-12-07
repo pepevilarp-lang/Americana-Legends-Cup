@@ -11,6 +11,8 @@
 (function () {
   if (!window.TLCVision || !window.TLCRules) return;
   const V = TLCVision, R = TLCRules, WW = 640, WH = 360, FPS = 30, LOST = 45;
+  // Trazos internos de la IA (pista, bola, botes): solo para desarrollo, con ?aidebug en la URL
+  const DEBUG = /[?&#]aidebug/.test(location.href);
   let A = null;
   const $ = s => A && A.el.querySelector(s);
   const pid = side => A.m[side];                       // "a"/"b" → id de jugador
@@ -22,7 +24,7 @@
     close();
     const el = document.createElement("div"); el.id = "ai-live"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Marcador IA");
     document.body.appendChild(el); document.body.classList.add("ai-on");
-    A = { mid, m, el, step: "src", taps: [], hist: [], log: [], debug: true, iaOn: true, i: 0, rally: null, pending: null, toastT: 0 };
+    A = { mid, m, el, step: "src", taps: [], hist: [], log: [], debug: DEBUG, iaOn: true, i: 0, rally: null, pending: null, toastT: 0 };
     const prev = m.ai && m.ai.st && !m.ai.st.done && m.status === "live" ? m.ai : null;
     if (prev) { A.st = prev.st; A.log = prev.log || []; A.resume = true; }
     drawStep();
@@ -78,7 +80,7 @@
           <div class="ail-status"></div>
           <div class="ail-pts">${["a", "b"].map(sd => `<button class="ail-pt" data-ail="pt" data-side="${sd}" style="--c:${col(m[sd])}"><img src="${IMG(m[sd])}" alt=""><span>Punto ${esc(nm(m[sd]))}</span></button>`).join("")}</div>
           <div class="ail-row small"><button data-ail="fault">Falta de saque</button><button data-ail="let">Let</button><button data-ail="undo">↩ Deshacer</button>
-            <button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button><button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Ver lo que ve la IA"}</button><label class="ail-imp">📥 Análisis de vídeo<input type="file" accept=".json,.jsonl,application/json" data-ail="import" hidden></label><button data-ail="end">Salir</button></div>
+            <button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button>${DEBUG ? `<button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Trazos"}</button>` : ""}<label class="ail-imp">📥 Análisis de vídeo<input type="file" accept=".json,.jsonl,application/json" data-ail="import" hidden></label><button data-ail="end">Salir</button></div>
         </div></div>`;
       paintScore(); paintStatus(); return;
     }
@@ -207,7 +209,7 @@
       final: { w: dec.w || null, k: dec.kind }, ...(meta || (A.pending && A.pending.meta) || {}) });
     A.pending = null; paintProp();
     if (A.queue && A.queue.length) setTimeout(nextQueued, 0);
-    if (how === "auto") showToast(`IA: ${dec.kind === "falta" ? "falta de saque" : "punto para " + nmS(dec.w)}${dec.why ? " · " + dec.why : ""}`, true);
+    if (how === "auto") showToast(dec.kind === "falta" ? "Falta de saque" : "Punto para " + nmS(dec.w), true);
     if (navigator.vibrate) navigator.vibrate(dec.kind === "falta" ? 8 : 18);
     paintScore(true); save(); if (st.done) { A.step = "end"; drawStep(); }
   }
@@ -238,27 +240,27 @@
     el.innerHTML = ["a", "b"].map(sd => `<div class="ail-sbr" style="--c:${col(A.m[sd])}">
       <img src="${IMG(A.m[sd])}" alt=""><b>${esc(nm(A.m[sd]))}</b><i class="ail-srv ${srv === sd ? "on" : ""}" title="Saca"></i>
       ${sets.map(s => `<span class="ail-set">${s[sd]}${s.tb ? `<sup>${s.tb[sd]}</sup>` : ""}</span>`).join("")}<span class="ail-gp ${anim ? "pop" : ""}">${L[sd]}</span></div>`).join("")
-      + `<div class="ail-sbx">${st.serveN === 2 ? "<em>2.º saque</em>" : ""}${L.txt ? `<em>${L.txt}</em>` : ""}${pr ? `<em class="hot">Bola de ${pr.kind} · ${esc(nmS(pr.w))}</em>` : ""}${st.near ? `<em>Lado cámara: ${esc(nmS(st.near))}</em>` : ""}</div>`;
+      + `<div class="ail-sbx">${st.serveN === 2 ? "<em>2.º saque</em>" : ""}${L.txt ? `<em>${L.txt}</em>` : ""}${pr ? `<em class="hot">Bola de ${pr.kind} · ${esc(nmS(pr.w))}</em>` : ""}</div>`;
   }
   function paintStatus() {
     const el = $(".ail-status"); if (!el) return;
-    el.innerHTML = !A.iaOn ? `<span class="off">IA en pausa · marcador manual</span>` : A.pending ? `<span class="wait">Esperando tu confirmación</span>`
-      : A.rally ? `<span class="on">● IA siguiendo la bola</span>` : `<span class="on dim">● IA mirando la pista</span>`;
+    // solo el estado del partido: nada de lo que la IA calcula por dentro
+    el.innerHTML = !A.iaOn ? `<span class="off">Marcador manual</span>` : A.pending ? `<span class="wait">Confirma el punto</span>` : "";
   }
   function paintProp() {
     const el = $(".ail-prop"); if (!el) return;
     paintStatus();
     if (!A.pending) { el.hidden = true; return; }
-    const p = A.pending.pred, lbl = { alta: "segura", media: "bastante segura", baja: "no está segura" }[p.conf] || "";
+    const p = A.pending.pred;
     el.hidden = false;
     if (p.kind && p.kind.startsWith("falta")) {
-      el.innerHTML = `<small>La IA (${lbl}): ${esc(p.why)}</small><b>¿Falta de saque de ${esc(nmS(R.server(A.st)))}?</b>
+      el.innerHTML = `<b>¿Falta de saque de ${esc(nmS(R.server(A.st)))}?</b>
         <div class="ail-row"><button class="btn ball" data-ail="ok-fault">Sí, falta</button><button class="btn ghost" data-ail="dismiss">No, siguió el punto</button></div>`;
     } else if (p.w && p.conf !== "baja") {
-      el.innerHTML = `<small>La IA (${lbl}): ${esc(p.why)}</small><b>¿Punto para ${esc(nmS(p.w))}?</b>
+      el.innerHTML = `<b>¿Punto para ${esc(nmS(p.w))}?</b>
         <div class="ail-row"><button class="btn ball" data-ail="ok-pt">Sí</button><button class="btn ghost" data-ail="pt-fix" data-side="${R.O(p.w)}">No, para ${esc(nmS(R.O(p.w)))}</button><button class="btn ghost" data-ail="dismiss">Ignorar</button></div>`;
     } else {
-      el.innerHTML = `<small>La IA no está segura${p.why ? ": " + esc(p.why) : ""}</small><b>¿Quién ha ganado el punto?</b>
+      el.innerHTML = `<b>¿Quién ha ganado el punto?</b>
         <div class="ail-row">${["a", "b"].map(sd => `<button class="btn ${p.w === sd ? "ball" : "ghost"}" data-ail="pt-fix" data-side="${sd}">${esc(nmS(sd))}</button>`).join("")}<button class="btn ghost" data-ail="ok-fault">Falta</button><button class="btn ghost" data-ail="dismiss">Ignorar</button></div>`;
     }
   }
@@ -287,7 +289,7 @@
     const keep = evs.filter(e => ["FIRST_SERVE_FAULT", "SECOND_SERVE_FAULT", "POINT_WINNER", "UNKNOWN"].includes(e.type)).sort((a, b) => a.frame - b.frame);
     A.queue = keep.map(e => ({ src: e, kind: e.type.includes("FAULT") ? "falta" : e.type === "POINT_WINNER" ? "punto" : "?", side: e.side || null,
       conf: e.type === "UNKNOWN" ? "baja" : e.level, why: `${e.reason} · ${Math.floor(e.t / 60)}:${String(Math.round(e.t % 60)).padStart(2, "0")}` }));
-    toast(`${A.queue.length} decisiones del vídeo: ${A.queue.filter(q => q.conf === "alta").length} seguras, el resto te las pregunto`);
+    toast("Vídeo cargado: te pregunto solo los puntos dudosos");
     nextQueued();
   }
   function nextQueued() {
