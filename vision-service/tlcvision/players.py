@@ -42,7 +42,8 @@ class PlayerTracker:
                 dist = np.hypot(d["feet"][0] - t["feet"][0], d["feet"][1] - t["feet"][1])
                 if dist < 90 and (best is None or dist < best[0]): best = (dist, tid)
             tid = best[1] if best else self._new()
-            self.tracks[tid] = dict(i=i, feet=d["feet"], g=d["g"], box=d["box"]); assigned[id(d)] = tid; d["tid"] = tid
+            n = self.tracks[tid]["n"] + 1 if tid in self.tracks else 1
+            self.tracks[tid] = dict(i=i, feet=d["feet"], g=d["g"], box=d["box"], n=n); assigned[id(d)] = tid; d["tid"] = tid
         return dets
 
     def _new(self):
@@ -52,12 +53,24 @@ class PlayerTracker:
         """Lado y posición de cada persona en este fotograma, y aviso si el número no cuadra."""
         exp = 2 if self.doubles else 1
         near = [d for d in dets if d["g"] and d["g"][1] < NET]; far = [d for d in dets if d["g"] and d["g"][1] >= NET]
+        if not self.doubles:
+            # Individuales: un jugador por lado. Si hay más personas (recogepelotas, gente en la pista de al lado,
+            # el que pasa), se queda la que lleva más tiempo seguida dentro de la pista; el resto no cuenta.
+            from .court import AL, W_S
+            def keep(L):
+                if len(L) <= 1: return L, []
+                inside = lambda d: AL - 1.5 <= d["g"][0] <= AL + W_S + 1.5
+                L = sorted(L, key=lambda d: (not inside(d), -self.tracks.get(d.get("tid"), {}).get("n", 0), -d["conf"]))
+                for d in L[1:]: d["extra"] = True
+                return L[:1], L[1:]
+            near, xn = keep(near); far, xf = keep(far)
         for side, L in (("near", near), ("far", far)):
             L.sort(key=lambda d: d["g"][0])
             for k, d in enumerate(L):
                 d["side"] = side
                 d["slot"] = (("izq", "der")[k] if len(L) == 2 else "solo") if self.doubles else "solo"
         warn = []
+        if not self.doubles and any(d.get("extra") for d in dets): warn.append("había más de una persona en un lado: se sigue solo al jugador")
         if len(near) != exp: warn.append(f"lado cámara: {len(near)} persona(s), se esperaban {exp}")
         if len(far) != exp: warn.append(f"lado contrario: {len(far)} persona(s), se esperaban {exp}")
         return near, far, warn

@@ -1,5 +1,7 @@
 # TLC Vision · servicio de visión (MVP)
 
+**TLC se juega a individuales**: es el modo por defecto (un jugador por lado; si la cámara ve a más gente, se sigue solo al jugador que lleva más tiempo dentro de la pista). `--doubles` queda para el futuro.
+
 Analiza un **vídeo real** de un partido y devuelve **eventos estructurados** que el motor de reglas de TLC (`ai-rules.js`) convierte en marcador. La visión no decide el marcador: propone eventos con su confianza y sus pruebas, y el motor aplica las reglas. Cuando no hay pruebas, sale `UNKNOWN`.
 
 Partes del diseño vienen de [Tennis-Vision](https://github.com/HarshTomar1234/Tennis-Vision) (MIT):
@@ -85,6 +87,7 @@ Lo que más falla, por orden:
 PYTHONPATH=. python3 tests/test_referee.py                     # reglas del árbitro
 PYTHONPATH=. python3 tests/test_pose.py                        # reglas de postura (con los casos reales medidos)
 PYTHONPATH=. python3 tests/test_cameras.py                     # reconocimiento de cámara fija
+PYTHONPATH=. python3 tests/test_players.py                     # individuales: un jugador por lado
 TLC_VIDEO=partido.mp4 PYTHONPATH=. python3 tests/test_real_video.py   # vídeo real: formato y «ningún ganador sin pruebas»
 ```
 
