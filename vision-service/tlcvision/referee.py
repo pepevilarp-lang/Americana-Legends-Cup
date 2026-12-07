@@ -11,6 +11,7 @@ import math
 import numpy as np
 from .court import proj, W_D, W_S, LEN, NET, SB, AL
 from .third_party.rally_decode import decode_rally, MEASURED_DELETION_PRIOR
+from . import pose as PO
 
 LEVELS = ((0.85, "alta"), (0.6, "media"), (0.0, "baja"))
 LET_IMPLEMENTED = False      # detectar el toque de red requiere más datos: hoy se marca a mano
@@ -63,6 +64,7 @@ def p_contact(c, near):
     if near:
         d = near[0][0]
         s += 1.6 if d < 0.25 else 0.6 if d < 0.6 else -1.0
+    s += PO.logit(c.get("pose"))          # muñecas/tobillos, si se midieron
     return 1 / (1 + math.exp(-s))
 
 
@@ -113,11 +115,11 @@ def judge_rally(r0, r1, n_seen, cands, courts, players_at, fps, doubles, state):
                 d = near[0][1]; second = near[1][0] if len(near) > 1 and near[1][1].get("side") == d.get("side") else 9
                 conf = min(0.95, c["pc"]) * (0.6 if second - near[0][0] < 0.3 else 1.0)   # dos jugadores igual de cerca → duda
                 out.append(ev("RACKET_CONTACT", f, fps, conf, "golpe junto al jugador", player=dict(side=d.get("side"), slot=d.get("slot"), track=d.get("tid")),
-                              evidence=dict(img=[round(c["x"]), round(c["y"])], dist_rel=round(near[0][0], 2))))
+                              evidence=dict(img=[round(c["x"]), round(c["y"])], dist_rel=round(near[0][0], 2), pose=c.get("pose"))))
             else:
                 out.append(ev("RACKET_CONTACT", f, fps, c["pc"] * 0.6, "golpe sin jugador cerca", player=None, evidence=dict(img=[round(c["x"]), round(c["y"])])))
         else:
-            out.append(ev("BALL_BOUNCE", f, fps, 1 - c["pc"], "bote", player=None, evidence=dict(img=[round(c["x"]), round(c["y"])], court=[round(c["g"][0], 2), round(c["g"][1], 2)])))
+            out.append(ev("BALL_BOUNCE", f, fps, 1 - c["pc"], "bote", player=None, evidence=dict(img=[round(c["x"]), round(c["y"])], pose=c.get("pose"), court=[round(c["g"][0], 2), round(c["g"][1], 2)])))
     # ---- árbitro ----
     contacts = [e for e in out if e["type"] == "RACKET_CONTACT"]; bounces = [e for e in out if e["type"] == "BALL_BOUNCE"]
     base_conf = min(1.0, cov / 0.7)
