@@ -36,7 +36,7 @@ def analyze(path, out_dir, doubles=False, yolo=None, player_every=4, calib=None,
         courts.append(ct.update(i, f))
         if pt and i % player_every == 0 and courts[i] is not None:
             ts = time.time(); dets = pt.update(i, PL.detect(f, yolo, courts[i])); t_play += time.time() - ts
-            near, far, w = pt.roster(dets); players[i] = dets
+            near, far, w = pt.roster(dets); players[i] = [d for d in dets if not d.get("extra")]   # en individuales, solo los 2 jugadores
             if w: roster_warn[i] = w
         win.append(f)
         if len(win) == 3:
