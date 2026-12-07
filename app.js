@@ -834,9 +834,8 @@ function vMonth(){
   const Jnow=jOfDay(t);
   let cells=""; for(let i=0;i<lead;i++) cells+=`<span class="c2-x"></span>`;
   for(let d=1;d<=days;d++){ const k=`${S.calMonth}-${String(d).padStart(2,"0")}`, ms=(byDay[k]||[]).sort((x,y)=>(x.time||"").localeCompare(y.time||"")), j=jOfDay(k), js=j&&JORNADAS[j-1][0]===k, je=j&&JORNADAS[j-1][1]===k;
-    const ev=ms.slice(0,mine?2:3).map(m=>{ const o=mine?(m.a===me?m.b:m.a):null;
-      return mine?`<i class="c2-ev ${result(m)?"done":""}" style="--c:${col(o)}"><img src="${IMG(o)}" alt="">${m.time?`<span>${esc(m.time)}</span>`:""}</i>`
-        :`<i class="c2-dot ${result(m)?"done":""}" style="--c:${col(m.a)};--d:${col(m.b)}"></i>`; }).join("")+(ms.length>(mine?2:3)?`<em>+${ms.length-(mine?2:3)}</em>`:"");
+    const ev=ms.slice(0,2).map(m=>{ const r=result(m), la=r&&r.w==="b", lb=r&&r.w==="a";
+      return `<i class="c2-vs ${r?"done":""} ${me&&(m.a===me||m.b===me)?"mine":""}"><img src="${IMG(m.a)}" alt="" style="--c:${col(m.a)}" class="${la?"lost":""}"><img src="${IMG(m.b)}" alt="" style="--c:${col(m.b)}" class="${lb?"lost":""}">${m.time?`<span>${esc(m.time)}</span>`:""}</i>`; }).join("")+(ms.length>2?`<em>+${ms.length-2}</em>`:"");
     cells+=`<button class="c2-d ${j?"inj "+(j%2?"jo":"je"):""} ${j===Jnow&&j?"jnow":""} ${js?"js":""} ${je?"je2":""} ${k===t?"today":""} ${k===S.calDay?"sel":""} ${ms.length?"has":""} ${k<t?"past":""}" style="--i:${lead+d}" data-cal-day="${k}" aria-label="${d} de ${MESL[Mo-1]}${ms.length?`, ${ms.length} partido${ms.length>1?"s":""}`:""}">
       ${js?`<span class="c2-j">J${j}</span>`:""}<span class="c2-n">${d}</span><span class="c2-evs">${ev}</span></button>`; }
   const ym=dm=>ymd(new Date(Y,Mo-1+dm,1)).slice(0,7);
@@ -852,7 +851,7 @@ function vMonth(){
       <div class="c2-arrows"><button data-cal-month="${ym(-1)}" data-dir="prev" aria-label="Mes anterior">‹</button>${S.calMonth!==t.slice(0,7)?`<button class="c2-today" data-cal-month="${t.slice(0,7)}" data-dir="${S.calMonth>t.slice(0,7)?"prev":"next"}">Hoy</button>`:""}<button data-cal-month="${ym(1)}" data-dir="next" aria-label="Mes siguiente">›</button></div></header>
     <div class="c2-wd">${["L","M","X","J","V","S","D"].map(x=>`<span>${x}</span>`).join("")}</div>
     <div class="c2-grid">${cells}</div>
-    <div class="c2-leg"><span><i class="lg-j"></i>Jornada en curso</span><span><i class="lg-t"></i>Hoy</span><span>${mine?"Cara = tu rival":"Cada punto, un partido"}</span></div>
+    <div class="c2-leg"><span><i class="lg-j"></i>Jornada en curso</span><span><i class="lg-t"></i>Hoy</span><span>Las dos caras = el partido de ese día</span></div>
   </section>
   <div class="c2-listhead"><h3>${sel?esc((window.AgendaCore?AgendaCore.fmtDay(sel):sel))+(jOfDay(sel)?` · Jornada ${jOfDay(sel)}`:""):S.calMonth===t.slice(0,7)?"Lo que viene":"Partidos de "+MESL[Mo-1]}</h3>${sel?`<button class="c2-clear" data-cal-day="${sel}">Ver todo el mes</button>`:""}</div>
   ${timeline(listMs,me,{empty:sel?(mine?"Este día no juegas.":"Ningún partido este día."):"No hay partidos con fecha."})}
