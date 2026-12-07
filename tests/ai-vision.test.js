@@ -55,6 +55,41 @@ t("pasillo de dobles cuenta como fuera (individuales)", () => {
 });
 t("saque directo → ace del que saca", () => { const r = J([SRV, IN_BOX]); assert.strictEqual(r.w, "near"); assert.ok(r.ace); });
 t("sin ver el golpe de saque nunca es «alta»", () => { const r = J([IN_BOX, ev(35, "golpe", 3, 21), ev(50, "bote", 0.2, 5)]); assert.notStrictEqual(r.conf, "alta"); });
+// ---- el tiempo cuenta: casos sacados de vídeos reales de la liga (cámara en mano, bola vista a ratos) ----
+t("un bote a mitad de punto no se toma por el del saque", () => {
+  // saca el de lejos y no se ve el golpe; el primer bote visto llega a los 14,8 s, fuera del cuadro
+  const r = V.judge([ev(303, "golpe", 7.6, 2.4), ev(445, "bote", 6.2, -0.4), ev(483, "bote", 7.7, 0.1), ev(605, "golpe", 4, 0.7)], { serverSide: "far", deuce: true, coverage: 0.06, start: 0, fps: 30 });
+  assert.notStrictEqual(r.kind, "falta"); assert.strictEqual(r.conf, "baja");
+});
+t("golpe de saque visto pero su bote llega 18 s después: no es falta de saque", () => {
+  const r = V.judge([ev(112, "golpe", 5, 0.5), ev(661, "bote", 6.3, 2.5), ev(668, "bote", 6.1, 4)], { serverSide: "near", deuce: true, coverage: 0.3, start: 0, fps: 30 });
+  assert.notStrictEqual(r.kind, "falta"); assert.strictEqual(r.w, null);
+});
+t("si se pierde la bola, solo se juzga desde el siguiente golpe", () => {
+  // saque y resto bien; 4 s sin ver nada; luego el de cerca golpea y la bola bota fuera del fondo contrario
+  const r = J([SRV, IN_BOX, ev(35, "golpe", 3, 21), ev(155, "bote", 5, 6), ev(170, "golpe", 5, 1), ev(185, "bote", 5, V.LEN + 0.8)]);
+  assert.strictEqual(r.w, "far"); assert.notStrictEqual(r.conf, "alta");
+});
+t("si se pierde la bola y no hay más golpes, no se inventa el ganador", () => {
+  const r = J([SRV, IN_BOX, ev(35, "golpe", 3, 21), ev(160, "bote", 5, 6), ev(175, "bote", 5, 7)]);
+  assert.strictEqual(r.w, null); assert.strictEqual(r.conf, "baja");
+});
+t("los fotogramas por segundo cuentan: 40 fotogramas a 10 fps son 4 s", () => {
+  const r = J([SRV, ev(40, "bote", 3, 15)], 0.9, { fps: 10 });
+  assert.notStrictEqual(r.ace, true); assert.strictEqual(r.conf, "baja");
+});
+t("una bola parada en el suelo no genera botes ni golpes", () => {
+  const E = new V.EventDetector(null);
+  for (let i = 0; i < 90; i++) E.push([i, 300 + Math.sin(i) * 4 + i * 0.4, 250 + Math.cos(i * 1.7) * 5]);   // tiembla y deriva, como con la cámara en mano
+  E.push([90, 520, 140]); E.push([91, 300 + 36, 250]);                                                     // y un punto suelto no lo estropea
+  const n = E.events.filter(e => !e.void).length;
+  assert.strictEqual(E.isStill, true); assert.strictEqual(n, 0, `${n} eventos falsos`);
+});
+t("una bola en juego no se toma por parada", () => {
+  const E = new V.EventDetector(null);
+  for (let i = 0; i < 45; i++) E.push([i, 100 + i * 6, 80 + Math.abs(22 - i) * 5]);   // cruza la pista y bota
+  assert.strictEqual(E.isStill, false);
+});
 t("botar la bola antes de sacar no cuenta", () => { const r = J([ev(-30, "bote", 7, -0.5), ev(-20, "bote", 7, -0.5), SRV, IN_BOX, ev(35, "golpe", 3, 21), ev(50, "bote", 0.2, 5)]); assert.strictEqual(r.w, "near"); assert.strictEqual(r.conf, "alta"); });
 // ---- ajuste fino a las líneas: imagen sintética con las líneas pintadas y toques con error ----
 t("el ajuste a las líneas corrige toques imprecisos", () => {

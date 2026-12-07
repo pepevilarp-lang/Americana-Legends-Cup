@@ -16,7 +16,7 @@
   "use strict";
   if (!window.TLCVision || !window.TLCRules || !window.TLCScore) return;
   const V = TLCVision, R = TLCRules, SC = TLCScore;
-  const WW = 640, WH = 360, LOST = 45, LONG_MS = 8000, AUTO_CONF = "alta";
+  const WW = 640, WH = 360, LOST_MS = 3500, LONG_MS = 8000, AUTO_CONF = "alta";   // LOST_MS: sin bola tanto tiempo = fin del punto (a media bola se pierde a menudo 1–2 s)
   const RP = { w: 426, h: 240, keep: 16000, every: 80, clipMax: 12000 };   // repeticiones: tamaño, ms guardados, ms entre imágenes, duración máxima
   const DEBUG = /[?&#]aidebug/.test(location.href);                       // trazos internos de la IA, solo para desarrollo
   let A = null;
@@ -194,9 +194,10 @@
     if (A.iaOn && A.det) {
       p = A.tr.push(i, A.det.process(img, A.tr.predict(i)));
       const e = A.ev.push(p);
+      if (A.ev.isStill) p = null;                          // bola parada en el suelo: no es juego (ni alarga el punto)
       if (p) { if (!A.rally) A.rally = { start: i, last: i, ts: t, tl: t, seen: 0, events: [], bounces: [] }; A.rally.seen++; A.rally.last = i; A.rally.tl = t; }
       if (e && A.rally) { A.rally.events.push(e); if (e.kind === "bote") A.rally.bounces.push([e.x * RP.w / WW, e.y * RP.h / WH, t]); }
-      if (A.rally && i - A.rally.last > LOST) endRally();
+      if (A.rally && t - A.rally.tl > LOST_MS) endRally();
     }
     const cv = $(".ail-cv"); if (!cv) return; const o = cv.getContext("2d");
     o.putImageData(img, 0, 0);
@@ -216,7 +217,8 @@
     A.lastRally = rallyInfo(rl);
     if (A.st.done || A.pending) return;                    // primero hay que resolver lo anterior
     const st = A.st, serverSide = R.server(st) === st.near ? "near" : "far";
-    const prop = V.judge(rl.events, { serverSide, deuce: (st.game.a + st.game.b) % 2 === 0, coverage: A.lastRally.cov });
+    const fps = rl.tl > rl.ts ? Math.min(60, Math.max(5, (rl.last - rl.start) / ((rl.tl - rl.ts) / 1000))) : 30;   // fotogramas procesados por segundo
+    const prop = V.judge(rl.events, { serverSide, deuce: (st.game.a + st.game.b) % 2 === 0, coverage: A.lastRally.cov, start: rl.start, fps });
     const toSide = w => (w ? (w === "near" ? st.near : R.O(st.near)) : null);
     const pred = { w: toSide(prop.w), kind: prop.kind || "punto", ace: !!prop.ace, why: prop.why, conf: prop.conf };
     const meta = { cov: +A.lastRally.cov.toFixed(2), ev: rl.events.slice(0, 30).map(e => [e.i - rl.start, e.kind[0], +e.g[0].toFixed(2), +e.g[1].toFixed(2)]) };
