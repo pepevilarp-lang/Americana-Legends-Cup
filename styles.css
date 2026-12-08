@@ -1759,3 +1759,30 @@ body.mc-on{overflow:hidden}
 /* cambio de lado en un móvil en horizontal: lo esencial y el botón siempre a mano */
 .ail-cho .btn{position:sticky;bottom:0;margin-top:8px}
 @media (max-height:520px){.ail-cho{padding:10px 14px;max-height:94%}.ail-cho .vz-mom,.ail-cho .vz-sets{display:none}.ail-cho .vz-head{margin:4px 0 8px}.ail-cho .vz-sec{padding:8px 10px 2px}.ail-cho b{font-size:18px}}
+
+/* ---------- Directo limpio: marcador pequeño sobre el vídeo (tipo tele) ---------- */
+.mc-bug{background:rgba(3,11,34,.78);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:7px;padding:3px 0;font:800 12px "Inter Tight",system-ui,sans-serif;box-shadow:0 4px 12px rgba(0,0,0,.35);overflow:hidden}
+.mc-bug-r{display:flex;align-items:center;gap:6px;padding:2px 0 2px 6px;border-left:3px solid var(--c,var(--ball));line-height:1.25}
+.mc-bug-r b{min-width:52px;max-width:84px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc-bug-r i{width:5px;height:5px;border-radius:50%}.mc-bug-r i.on{background:var(--ball)}
+.mc-bug-r span{min-width:10px;text-align:center;opacity:.6}.mc-bug-r span.cur{opacity:1}
+.mc-bug-r em{font-style:normal;background:var(--ball);color:#06173F;min-width:24px;text-align:center;padding:0 4px;margin-right:4px;border-radius:4px;animation:gpPop .35s cubic-bezier(.2,.9,.3,1.4)}
+@media (min-width:700px){.mc-bug{font-size:14px}.mc-bug-r b{min-width:70px}}
+/* debajo del vídeo: marcador y botones para apuntar */
+.mc-big .mc-lv{margin:0;border-radius:16px}
+.mc-lv .lv-r b{font-size:17px}
+.lv-row button{min-width:0;padding:8px 4px}
+.lv-how{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;padding:8px 10px;border-radius:12px;background:rgba(227,255,59,.08);animation:rpLow .4s cubic-bezier(.2,.9,.3,1) both}
+.lv-how span{font:800 12.5px "Inter Tight",system-ui,sans-serif;color:var(--ball);margin-right:2px}
+.lv-how button{border:1px solid rgba(255,255,255,.25);background:transparent;color:#fff;border-radius:999px;padding:5px 11px;font:700 12.5px "Inter Tight",system-ui,sans-serif}
+/* ---------- Repetición: entrada «TLC · REPETICIÓN» ---------- */
+.rp-intro{position:absolute;inset:0;z-index:6;display:flex;align-items:center;justify-content:center;pointer-events:none;background:linear-gradient(115deg,#06173F 0%,#0B2A6B 55%,#1C4E9A 100%);animation:rpIntro 1.9s cubic-bezier(.7,0,.2,1) both}
+.rp-intro::before{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 40%,rgba(227,255,59,.9) 40%,rgba(227,255,59,.9) 47%,transparent 47%);animation:rpStripe 1.9s cubic-bezier(.6,0,.2,1) both}
+.rp-intro div{position:relative;text-align:center;animation:rpWord 1.9s cubic-bezier(.2,.9,.3,1) both}
+.rp-intro b{display:block;font:900 clamp(40px,12vw,92px)/.9 "Inter Tight",system-ui,sans-serif;letter-spacing:-.02em;color:var(--ball);text-shadow:0 6px 30px rgba(0,0,0,.45)}
+.rp-intro span{display:block;margin-top:6px;font:900 clamp(13px,3.6vw,22px) "Inter Tight",system-ui,sans-serif;letter-spacing:.42em;text-transform:uppercase;color:#fff;padding-left:.42em}
+.rp-intro em{display:inline-block;margin-top:10px;font:800 clamp(11px,3vw,15px) "Inter Tight",system-ui,sans-serif;font-style:normal;color:#06173F;background:var(--gold);border-radius:6px;padding:3px 10px}
+@keyframes rpIntro{0%{clip-path:inset(0 100% 0 0)}18%{clip-path:inset(0 0 0 0)}78%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(0 0 0 100%)}}
+@keyframes rpStripe{0%{transform:translateX(-60%)}100%{transform:translateX(60%)}}
+@keyframes rpWord{0%,10%{opacity:0;transform:scale(.85)}28%{opacity:1;transform:none}75%{opacity:1}92%,100%{opacity:0;transform:scale(1.04)}}
+@media (prefers-reduced-motion:reduce){.rp-intro,.rp-intro::before,.rp-intro div{animation-duration:.01s}}

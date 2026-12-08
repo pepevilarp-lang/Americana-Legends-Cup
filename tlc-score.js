@@ -106,10 +106,17 @@
 
   /* ---------------- Panel en la ficha del partido ----------------
      Todos ven el marcador en directo. Los dos jugadores, y el organizador, pueden apuntar o corregir. */
-  function panelHTML(m) {
-    const cho = m.ai.cho === m.ai.st.n, c = chips(m), last = lastText(m);
+  /* Apuntar: punto, falta, doble falta, ace, let y deshacer. Tras un punto apuntado aquí, «¿cómo acabó?»
+     (ganador, error, fuera, red): no cambia el marcador, pero queda en el registro y la IA aprende de ello. */
+  const HOW = [["ganador", "Ganador"], ["error", "Error"], ["fuera", "Fuera"], ["red", "Red"]];
+  let mine = null;                                         // último punto apuntado desde este móvil: {mid, n, at}
+  function panelHTML(m, opt = {}) {
+    const cho = m.ai.cho === m.ai.st.n, c = chips(m), last = lastText(m), st = m.ai.st;
+    const ask = mine && mine.mid === m.id && mine.n === st.n && Date.now() - mine.at < 20000 && st.last && st.last.w && !st.last.df && st.last.how !== "ace";
     const ed = canScore(m) ? `<div class="lv-pts">${["a", "b"].map(sd => `<button class="lv-pt" data-lv="pt" data-side="${sd}" style="--c:${col(m[sd])}">Punto ${esc(nm(m[sd]))}</button>`).join("")}</div>
-      <div class="lv-row"><button data-lv="fault">Falta de saque</button><button data-lv="undo">↩ Deshacer</button></div>` : "";
+      <div class="lv-row"><button data-lv="fault">Falta</button><button data-lv="double">Doble falta</button><button data-lv="ace">Ace</button><button data-lv="let">Let</button><button data-lv="undo">↩</button></div>
+      ${ask ? `<div class="lv-how"><span>¿Cómo acabó?</span>${HOW.map(([k, l]) => `<button data-lv="how" data-how="${k}">${l}</button>`).join("")}</div>` : ""}` : "";
+    if (opt.lean) return `${scoreRows(m)}${c.length ? `<div class="lv-chips">${c.map(x => `<em>${esc(x)}</em>`).join("")}</div>` : ""}${ed}${last ? `<p class="lv-last">${last}</p>` : ""}`;
     return `<div class="lv-head"><span class="livedot"></span> Marcador en directo</div>${scoreRows(m)}
       ${c.length ? `<div class="lv-chips">${c.map(x => `<em>${esc(x)}</em>`).join("")}</div>` : ""}
       ${cho ? `<div class="lv-cho">🔄 Cambio de lado · así va el partido</div>` : ""}${ed}${last ? `<p class="lv-last">${last}</p>` : ""}
@@ -131,15 +138,23 @@
     const b = e.target.closest && e.target.closest("[data-lv]"); if (!b) return;
     const box = b.closest(".lv"), mid = box && box.dataset.mid, m = mid && getMatch(mid);
     if (!m || !isLive(m) || !canScore(m) || box.classList.contains("busy")) return;
-    const k = b.dataset.lv, sd = b.dataset.side, entry = { t: Date.now(), how: "manual", from: "otro móvil" };
-    const cmd = k === "pt" ? { k: "pt", w: sd, how: "manual", entry: { ...entry, final: { w: sd, k: "punto" } } }
-      : k === "fault" ? { k: "fault", entry: { ...entry, final: { w: null, k: "falta" } } } : { k: "undo" };
+    const k = b.dataset.lv, sd = b.dataset.side, st = m.ai.st, entry = { t: Date.now(), how: "manual", from: "otro móvil" };
+    const fault = { k: "fault", entry: { ...entry, final: { w: null, k: "falta" } } }, srv = R.server(st);
+    const cmds = k === "pt" ? [{ k: "pt", w: sd, how: "manual", entry: { ...entry, final: { w: sd, k: "punto" } } }]
+      : k === "ace" ? [{ k: "pt", w: srv, how: "ace", ace: true, entry: { ...entry, final: { w: srv, k: "punto", ace: true } } }]
+      : k === "fault" ? [fault]
+      : k === "double" ? (st.serveN === 1 ? [fault, fault] : [fault])              // doble falta = las dos faltas que falten
+      : k === "let" ? [{ k: "let", entry: { ...entry, final: { w: null, k: "let" } } }]
+      : k === "how" ? [{ k: "log", entry: { t: Date.now(), how: "detalle", n: st.n, end: b.dataset.how, w: st.last && st.last.w, from: "otro móvil" } }]
+      : [{ k: "undo" }];
     box.classList.add("busy");
-    const d = await commit(mid, cmd);
+    let d = null; for (const c of cmds) { d = await commit(mid, c); if (!d) break; }
     box.classList.remove("busy");
     if (!d) return toast(k === "undo" ? "No hay nada que deshacer" : "No se pudo apuntar. Revisa la conexión.");
     if (navigator.vibrate) navigator.vibrate(12);
-    box.dataset.key = ""; mountPanel(mid);
+    mine = k === "pt" ? { mid, n: d.ai.st.n, at: Date.now() } : k === "how" ? null : mine;
+    if (k === "how") toast("Apuntado, gracias");
+    box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh();
   });
 
   /* ---------------- Un solo punto de enganche con la ficha del partido ----------------
@@ -165,5 +180,5 @@
   const prevScorer = window.openScorer;
   if (prevScorer) window.openScorer = function (id) { if (isLive(getMatch(id))) return window.openMatch(id); return prevScorer.apply(this, arguments); };
 
-  window.TLCScore = { ...core, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, sheet: fn => hooks.push(fn) };
+  window.TLCScore = { ...core, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, panelHTML, sheet: fn => hooks.push(fn) };
 })(typeof self !== "undefined" ? self : this);
