@@ -1,6 +1,8 @@
 # TLC · Marcador IA (AI Tennis Referee) — propuesta técnica y estado real
 
-_Última revisión: 7 de diciembre de 2026_
+_Última revisión: 8 de diciembre de 2026_
+
+> **Primera versión (8 dic. 2026): repeticiones APAGADAS** (`REPLAYS = false` en `ai-live.js` y `tlc-live.js`). El móvil que graba no guarda imágenes ni hace clips; el espectador no tiene pestaña «Repeticiones» ni «Últimas jugadas». Prioridad: que líneas, bola y jugadores se detecten bien. Se vuelven a activar poniendo `true` en los dos ficheros.
 
 ## 1. Cómo es TLC hoy (lo que condiciona el diseño)
 
@@ -107,6 +109,7 @@ Vídeos de la liga con el ganador conocido: (1) saca Álvaro, lado de la cámara
 | Golpes por sonido (prueba fuera de la app) | detecta el saque (1,16 s) | 7/7 golpes del jugador cercano; los del lejano más flojos y con falsas alarmas |
 
 Fallos encontrados y corregidos:
+- (8 dic.) Con el vídeo en mano de la liga, el juez proponía «Saque fuera del cuadro (566 cm)» con confianza **media** a partir de un bote falso de **antes** del saque. Ahora, si no se ha visto el golpe de saque o el bote cae a más de 2,5 m del cuadro, la falta de saque se propone con confianza **baja** (pregunta). Antes → después en los dos tramos medidos: media → baja; nada más cambia.
 - El juez tomaba un bote de **mitad de punto** (15–18 s después) como el bote del saque. Ahora el tiempo cuenta: un saque bota antes de 1,6 s, y tras 2,5 s sin eventos se da la bola por perdida hasta el siguiente golpe (`judge(…, { start, fps })`).
 - La app cerraba el punto tras **1,5 s sin ver la bola**: el punto 1 se habría partido en 7 trozos y habría preguntado quién ganó a los 1,2 s. Ahora son 3,5 s, medidos en tiempo y no en fotogramas.
 - Las **bolas de repuesto en el suelo** se colaban como botes cuando la cámara se mueve. Una bola que sigue en el mismo sitio 1,5 s está parada: se ignora y se anulan los eventos que dio antes (`e.void`). Una bola que viene de cara a la cámara también se mueve poco en la imagen, pero menos de 1 s, así que no se confunde.

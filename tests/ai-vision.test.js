@@ -61,6 +61,15 @@ t("un bote a mitad de punto no se toma por el del saque", () => {
   const r = V.judge([ev(303, "golpe", 7.6, 2.4), ev(445, "bote", 6.2, -0.4), ev(483, "bote", 7.7, 0.1), ev(605, "golpe", 4, 0.7)], { serverSide: "far", deuce: true, coverage: 0.06, start: 0, fps: 30 });
   assert.notStrictEqual(r.kind, "falta"); assert.strictEqual(r.conf, "baja");
 });
+t("vídeo real (8 dic.): bote falso antes de sacar, sin ver el saque → solo pregunta", () => {
+  // saca el de lejos; la IA «ve» un bote a 1,2 s junto al fondo cercano (no había bola en juego) y luego otros
+  const r = V.judge([ev(37, "bote", 9.88, -0.18), ev(50, "bote", 8.84, 6.15), ev(71, "bote", 8.35, 6.58), ev(121, "bote", 10.36, 5.68)], { serverSide: "far", deuce: true, coverage: 0.28, start: 0, fps: 30 });
+  assert.strictEqual(r.w, null); assert.strictEqual(r.conf, "baja");
+});
+t("saque visto pero bota a más de 2,5 m del cuadro: no se cree, pregunta", () => {
+  const r = V.judge([ev(0, "golpe", 7, -0.3), ev(20, "bote", 1, V.LEN - 1)], { serverSide: "near", deuce: true, coverage: 0.9, start: 0, fps: 30 });
+  assert.strictEqual(r.conf, "baja");
+});
 t("golpe de saque visto pero su bote llega 18 s después: no es falta de saque", () => {
   const r = V.judge([ev(112, "golpe", 5, 0.5), ev(661, "bote", 6.3, 2.5), ev(668, "bote", 6.1, 4)], { serverSide: "near", deuce: true, coverage: 0.3, start: 0, fps: 30 });
   assert.notStrictEqual(r.kind, "falta"); assert.strictEqual(r.w, null);

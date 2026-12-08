@@ -1,5 +1,5 @@
 /* =====================================================================
-   TLC LIVE — retransmisión, Match Center y repeticiones
+   TLC LIVE — retransmisión, Match Center y repeticiones (apagadas: REPLAYS)
    ---------------------------------------------------------------------
    · Vídeo: WebRTC de móvil a móvil. El móvil que graba envía la imagen a
      cada espectador (hasta MAX_VIEWERS). Sin servidor de vídeo: gratis.
@@ -13,6 +13,7 @@
    ===================================================================== */
 (function () {
   "use strict";
+  const REPLAYS = false;   // primera versión: sin pestaña ni lista de repeticiones (las crea ai-live.js, también apagado)
   const MAX_VIEWERS = 6, FRESH = 75000, BEAT = 20000, STALE_OFFER = 60000;
   const SC = () => window.TLCScore;
   const now = () => Date.now();
@@ -190,12 +191,13 @@
     const m = getMatch(mid); if (!m || !m.a || !m.b) return;
     const el = document.createElement("div"); el.id = "tlc-mc"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "TLC LIVE");
     document.body.appendChild(el); document.body.classList.add("mc-on");
+    if (!REPLAYS && tab === "replays") tab = "live";
     MC = { mid, el, tab, clips: {}, order: [], vid: null, pc: null, dc: null, tries: 0, status: "idle", keys: {} };
     el.innerHTML = `<div class="mc">
       <header class="mc-top"><button class="mc-back" data-mc="close" aria-label="Cerrar">‹</button><div class="mc-brand"><b>TLC</b> LIVE</div><span class="mc-state"></span><span class="mc-view"></span><span class="mc-time"></span></header>
       <div class="mc-stage"><video class="mc-video" playsinline autoplay muted></video><div class="mc-novid"></div><div class="mc-ovl"></div><div class="mc-rp" hidden></div>
         <div class="mc-conn" hidden></div><button class="mc-fs" data-mc="fs" aria-label="Pantalla completa">⤢</button></div>
-      <nav class="mc-tabs">${[["live", "Live"], ["stats", "Estadísticas"], ["replays", "Repeticiones"], ["info", "Información"]].map(([k, l]) => `<button data-mc-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join("")}</nav>
+      <nav class="mc-tabs">${[["live", "Live"], ["stats", "Estadísticas"], ...(REPLAYS ? [["replays", "Repeticiones"]] : []), ["info", "Información"]].map(([k, l]) => `<button data-mc-tab="${k}" aria-pressed="${k === tab}">${l}</button>`).join("")}</nav>
       <div class="mc-body"></div></div>`;
     paint(); connect();
     MC.tick = setInterval(paint, 700);
@@ -225,7 +227,7 @@
     if (on && MC.status === "off") connect();
   }
   function liveTab(m) {
-    const has = m.ai && m.ai.st, recent = MC.order.slice(-3).reverse().map(id => MC.clips[id]).filter(Boolean);
+    const has = m.ai && m.ai.st, recent = !REPLAYS ? [] : MC.order.slice(-3).reverse().map(id => MC.clips[id]).filter(Boolean);
     return `<div class="mc-big">${has ? `<div class="lv mc-lv" data-mid="${m.id}">${SC().panelHTML(m, { lean: true })}</div>` : overlayHTML(m)}</div>
       ${recent.length ? `<h4 class="mc-h">Últimas jugadas</h4><div class="mc-clips">${recent.map(clipCard).join("")}</div>` : ""}
       ${has && window.TLCStats ? `<h4 class="mc-h">Así va</h4>${TLCStats.momentum(m, m.ai) || `<p class="vz-empty">El gráfico aparece con los primeros puntos.</p>`}` : ""}`;
@@ -292,6 +294,7 @@
     if (!MC) return;
     if (typeof ev.data === "string") {
       let j; try { j = JSON.parse(ev.data); } catch (_) { return; }
+      if (!REPLAYS && (j.type === "index" || j.type === "clip")) return;   // un móvil con la versión anterior aún las enviaría
       if (j.type === "index") j.clips.forEach(addClip);
       if (j.type === "clip") { addClip(j.clip); if (goodPoint(j.clip) && MC.tab === "live") watchClip(j.clip.id); }
       return;
