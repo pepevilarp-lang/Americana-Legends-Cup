@@ -91,6 +91,17 @@ Lectura honesta:
 
 Si juegan Pepe y Edu y el móvil de Pepe graba (arriba, fijo), el móvil de Edu detecta que está jugando ese partido en directo y le abre el **Mando** (una vez por partido; luego, botón «Estás jugando · Mando»): marcador grande, punto a punto (punto, falta, doble falta, ace, let, deshacer, «¿cómo acabó?») y **Corregir marcador** (sets acabados, juegos, puntos 0/15/30/40/AD o números en el tie-break, quién saca y quién está en el lado del móvil que graba). `R.edit()` valida el marcador («Con 6-2 el set ya habría acabado») y conserva las estadísticas; la corrección se puede deshacer. Si mientras corriges otro móvil apunta un punto, no se pisa: avisa para revisar.
 
+### Árbitro y conexión al directo (8 dic. 2026)
+
+- **Árbitro**: cualquiera de la liga puede llevar el marcador (`m.ref = {id, at}`).
+  - Desde la ficha, si nadie lo ha empezado: «Llevar el marcador (árbitro)», sin cámara. Elige quién saca y se abre el mando.
+  - Desde el directo: «Hacerme árbitro». Si ya hay otro, «Relevar al árbitro» con doble toque; al relevado se le cierra el mando y se le avisa.
+  - Los jugadores siguen pudiendo corregir. Si hay árbitro, su mando no se les abre solo.
+  - Cualquiera de la liga puede retransmitir con su móvil.
+- **Directo**: el espectador ve en qué fase está («Avisando al móvil que graba…», «no responde: que tenga la pantalla encendida», «vuestras redes no dejan conectar…») con «Reintentar ahora», en vez de «Conectando…» para siempre.
+  - El móvil que graba vuelve a pedir «pantalla encendida» al volver a la app.
+  - **Falta un servidor de relevo (TURN)**: sin él, con datos móviles a menudo no conecta. `/api/ice` lo usa si existen `CF_TURN_KEY_ID` y `CF_TURN_API_TOKEN` (Cloudflare Realtime TURN, 1.000 GB/mes gratis).
+
 ### Lo que se oye (8 dic. 2026) · `ai-audio.js`
 
 Todo dentro del móvil: el audio no se graba ni se envía.
