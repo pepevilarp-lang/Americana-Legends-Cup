@@ -47,7 +47,10 @@
     return n;
   }
   const isLive = m => !!(m && m.ai && m.ai.st && !m.ai.st.done && m.status === "live");
-  const core = { step, isLive, fp };
+  /* Regla de oro: lo que escribe el marcador / la IA / el directo NUNCA cambia el resultado de un partido terminado
+     (estado y sets de un partido «done» o «wo»). Solo el formulario «Meter / Corregir resultado» puede. */
+  const keepsResult = (cur, d) => !cur || (cur.status !== "done" && cur.status !== "wo") || (!!d && d.status === cur.status && JSON.stringify(d.sets || []) === JSON.stringify(cur.sets || []));
+  const core = { step, isLive, fp, keepsResult };
   if (typeof module === "object" && module.exports) { module.exports = core; return; }
   if (!R) return;
 
@@ -64,7 +67,8 @@
       try {
         const ref = Store.db.collection("matches").doc(mid);
         const d = await Store.db.runTransaction(async t => {
-          const snap = await t.get(ref), cur = snap.exists ? snap.data() : {}, d = fn(cur);
+          const snap = await t.get(ref), cur = snap.exists ? snap.data() : {}, d0 = fn(cur);
+          const d = d0 && !keepsResult(cur, d0) ? null : d0;              // segunda red: nunca se pisa un resultado
           if (d && d !== cur) { d.updated = Date.now(); t.set(ref, d); }
           return d;
         });
@@ -73,7 +77,7 @@
       } catch (e) { console.warn("Partido: sin transacción, se guarda directo", e); }
     }
     const cur = JSON.parse(JSON.stringify(Store.matches[mid] || {})), d = fn(cur);
-    if (!d) return null;
+    if (!d || !keepsResult(cur, d)) return null;
     if (d === cur) return d;
     return (await Store.setMatch(mid, d)) ? d : null;
   }

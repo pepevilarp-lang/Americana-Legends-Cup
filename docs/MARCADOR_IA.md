@@ -91,6 +91,14 @@ Lectura honesta:
 
 Si juegan Pepe y Edu y el móvil de Pepe graba (arriba, fijo), el móvil de Edu detecta que está jugando ese partido en directo y le abre el **Mando** (una vez por partido; luego, botón «Estás jugando · Mando»): marcador grande, punto a punto (punto, falta, doble falta, ace, let, deshacer, «¿cómo acabó?») y **Corregir marcador** (sets acabados, juegos, puntos 0/15/30/40/AD o números en el tie-break, quién saca y quién está en el lado del móvil que graba). `R.edit()` valida el marcador («Con 6-2 el set ya habría acabado») y conserva las estadísticas; la corrección se puede deshacer. Si mientras corriges otro móvil apunta un punto, no se pisa: avisa para revisar.
 
+### Regla de oro: los resultados no se tocan (8 dic. 2026)
+
+El marcador compartido, la IA, el mando, el árbitro y el directo **nunca** cambian el resultado de un partido terminado (estado y sets de un partido «done» o «wo»). Solo el formulario «Meter / Corregir resultado» puede hacerlo. Hay dos redes:
+1. `commit()` rechaza cualquier orden sobre un partido con resultado, y no arranca de 0-0 un partido que ya tiene juegos con el marcador clásico.
+2. `patch()`, por donde pasa todo lo que escriben estos módulos, comprueba `keepsResult()` antes de guardar.
+
+Origen: el 8 de diciembre se perdió el resultado de Joan–Marcos (Pepe lo volvió a meter). Causa probable: el botón «Llevar el marcador (árbitro)» salía en partidos llevados con el marcador clásico, o un mando abierto escribió encima tras guardar el resultado.
+
 ### Árbitro y conexión al directo (8 dic. 2026)
 
 - **Árbitro**: cualquiera de la liga puede llevar el marcador (`m.ref = {id, at}`).
