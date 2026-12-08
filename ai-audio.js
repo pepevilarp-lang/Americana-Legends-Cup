@@ -3,9 +3,10 @@
    ---------------------------------------------------------------------
    1. Golpes por sonido: el impacto de la raqueta es un «pop» agudo y corto.
       Sirve para saber que el punto sigue vivo aunque la cámara pierda la bola.
-   2. Lo que cantan los jugadores (reconocedor de voz Vosk, sin conexión y con
-      vocabulario cerrado de tenis): «quince–treinta», «iguales», «ventaja»,
-      «juego», «fuera», «falta», «segunda», «doble falta», «let».
+   2. Lo que cantan los jugadores, en castellano y en catalán (reconocedor de voz
+      Vosk, sin conexión y con vocabulario cerrado de tenis): «quince–treinta» /
+      «quinze–trenta», «iguales» / «iguals», «ventaja» / «avantatge», «juego» /
+      «joc», «fuera» / «fora», «falta», «segunda» / «segona», «doble falta», «let».
       Si alguien canta el marcador, eso dice quién ganó el punto: se compara
       con el marcador que saldría si lo gana uno u otro.
    3. combine(): junta lo que vio la cámara con lo que se oyó.
@@ -56,15 +57,25 @@
     }
   }
 
-  /* ---------- 2. Lo que se canta ---------- */
+  /* ---------- 2. Lo que se canta (castellano y catalán) ---------- */
   const NUM = { cero: 0, nada: 0, love: 0, quince: 15, treinta: 30, cuarenta: 40, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14 };
   const KEY = ["iguales", "todos", "ventaja", "juego", "set", "fuera", "out", "falta", "segunda", "doble", "let", "red", "saque", "resto", "dentro", "buena", "vamos", "punto"];
-  const GRAMMAR = Object.keys(NUM).concat(KEY, ["para", "al", "a", "mi", "tu", "[unk]"]);
-  const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zñ ]/g, " ").split(/\s+/).filter(Boolean);
+  // catalán → la palabra equivalente que entiende parse()
+  const CA = { zero: "cero", res: "nada", quinze: "quince", trenta: "treinta", quaranta: "cuarenta", un: "uno", dues: "dos", quatre: "cuatro", cinc: "cinco", sis: "seis", vuit: "ocho", nou: "nueve", deu: "diez", onze: "once", dotze: "doce", tretze: "trece", catorze: "catorce",
+    iguals: "iguales", tots: "todos", avantatge: "ventaja", joc: "juego", fora: "fuera", segona: "segunda", servei: "saque", resta: "resto", xarxa: "red", dins: "dentro", bona: "buena", vinga: "vamos", punt: "punto", per: "para" };
+  const EXTRA = { es: ["para", "al", "a", "mi", "tu"], ca: ["a", "al", "el"] };
+  /* Vocabulario de cada reconocedor (+ nombres de los jugadores, si el modelo los conoce) */
+  function grammar(lang, names = []) {
+    const base = lang === "ca" ? Object.keys(CA).concat(["dos", "tres", "set", "falta", "doble", "let", "out", "una"]) : Object.keys(NUM).concat(KEY);
+    return [...new Set(base.concat(EXTRA[lang] || [], names))].concat("[unk]");
+  }
+  const GRAMMAR = grammar("es");
+  const norm = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zñ ]/g, " ").split(/\s+/).filter(Boolean).map(w => CA[w] || w);
   /* texto → pistas. names: { a: ["marcos"], b: ["joan"] } para «ventaja Marcos» */
   function parse(text, names = {}) {
-    const w = norm(text), has = k => w.includes(k), nums = w.filter(x => x in NUM).map(x => NUM[x]);
-    const c = { text: w.join(" ") };
+    const w0 = norm(text), plain = w0.filter(x => x in NUM).length;     // «set» en catalán es 7 si va con otro número
+    const w = w0.map(x => (x === "set" && plain === 1 ? "siete" : x)), has = k => w.includes(k), nums = w.filter(x => x in NUM).map(x => NUM[x]);
+    const c = { text: String(text || "").toLowerCase().replace(/\[unk\]/g, "").replace(/\s+/g, " ").trim() };   // tal cual se oyó, para mostrarlo
     if (nums.length >= 2) c.pair = nums.slice(0, 2);
     else if (nums.length === 1 && (has("iguales") || has("todos"))) c.pair = [nums[0], nums[0]];
     else if (nums.length === 1 && nums[0] > 0 && has("nada")) c.pair = [nums[0], 0];
@@ -137,8 +148,11 @@
   function combine(pred, cues, ctx) {
     const p = Object.assign({ w: null, kind: "punto", conf: "baja", why: "" }, pred || {});
     const st = ctx.before, said = (cues || []).map(c => c.text).filter(Boolean).join(" · ");
-    const calls = (cues || []).filter(isScore), last = calls[calls.length - 1];
-    const w = last ? whoByCall(st, last) : null;
+    // lo cantado (puede llegar de los dos reconocedores): si apuntan a ganadores distintos, no se decide por la voz
+    const sure = (cues || []).some(c => isScore(c) && c.sure !== false);
+    const calls = (cues || []).filter(c => isScore(c) && (!sure || c.sure !== false)).map(c => ({ c, w: whoByCall(st, c) })).filter(x => x.w);
+    const ws = [...new Set(calls.map(x => x.w))], one = ws.length === 1 ? calls[calls.length - 1] : null;
+    const last = one && one.c, w = one && one.w;
     const faultish = p.kind === "falta" || p.kind === "falta?";
     const any = k => (cues || []).some(c => c[k]);
     if (w) {
@@ -163,44 +177,50 @@
 
   /* ---------- Navegador: micrófono, golpes y voz ---------- */
   const browser = typeof window !== "undefined" && typeof document !== "undefined";
-  const MODEL_URL = "/models/vosk-model-small-es.tar.gz", LIB_URL = "/vendor/vosk.js";
-  let lib = null, model = null;
+  const MODELS = { es: "/models/vosk-model-small-es.tar.gz", ca: "/models/vosk-model-small-ca.tar.gz" }, LIB_URL = "/vendor/vosk.js";
+  let lib = null; const models = {};
   const loadLib = () => lib || (lib = new Promise((ok, ko) => { if (window.Vosk) return ok(window.Vosk); const s = document.createElement("script"); s.src = LIB_URL; s.onload = () => ok(window.Vosk); s.onerror = ko; document.head.appendChild(s); }));
-  async function loadModel() {
-    if (model) return model;
-    const head = await fetch(MODEL_URL, { method: "HEAD" }).catch(() => null);
+  async function loadModel(lang) {
+    if (models[lang]) return models[lang];
+    const url = MODELS[lang], head = await fetch(url, { method: "HEAD" }).catch(() => null);
     if (!head || !head.ok) throw new Error("sin modelo");
     const V = await loadLib();
-    // 40 MB la primera vez (luego queda en la caché del navegador); si no termina en 2 min, se sigue sin voz
-    const m = await Promise.race([V.createModel(MODEL_URL), new Promise((_, ko) => setTimeout(() => ko(new Error("tiempo")), api.loadMs))]);
-    model = m; return model;
+    // ~40 MB por idioma la primera vez (luego queda en la caché del navegador); si no termina en 2 min, se sigue sin él
+    models[lang] = Promise.race([V.createModel(url), new Promise((_, ko) => setTimeout(() => ko(new Error("tiempo")), api.loadMs))]);
+    return models[lang].catch(e => { delete models[lang]; throw e; });
   }
   /* Escucha. onHit({t}) con t en ms del reloj de la app; onCall(cue con t) por cada frase entendida.
      src: MediaStream (micrófono) o AudioBuffer (vídeo de prueba, se procesa de una vez). */
-  async function listen(src, { now, onHit, onCall, onStatus, names }) {
+  async function listen(src, { now, onHit, onCall, onStatus, names, langs = ["es", "ca"] }) {
     const AC = window.AudioContext || window.webkitAudioContext;
-    let ctx = null, node = null, rec = null, stopped = false, sr, t0;
+    let ctx = null, node = null, recs = [], stopped = false, sr, t0;
     const say = s => onStatus && onStatus(s);
     const hits = (det, data, base) => det.push(data).forEach(h => onHit && onHit({ t: base + h.t * 1000, db: h.db }));
-    const voice = async () => {
+    const label = { es: "castellano", ca: "català" }, nameList = Object.values(names || {}).flat();
+    const voice = async lang => {
       try {
-        say("voz: cargando"); const m = await loadModel(); if (stopped) return null;
-        const r = new m.KaldiRecognizer(sr, JSON.stringify(GRAMMAR)); r.setWords(true);
+        const m = await loadModel(lang); if (stopped) return null;
+        const r = new m.KaldiRecognizer(sr, JSON.stringify(grammar(lang, nameList))); r.setWords(true);
         const tr = src && src.getChannelData ? 0 : now();     // los tiempos de Vosk cuentan desde que empieza a escuchar
         r.on("result", msg => {
           const res = msg.result || {}; if (!res.text) return;
           const ws = res.result || [], c = parse(res.text, names);
-          c.t = tr + (ws.length ? ws[0].start : 0) * 1000; c.sure = !ws.length || ws.every(x => x.conf >= 0.75);
+          c.t = tr + (ws.length ? ws[0].start : 0) * 1000; c.sure = !ws.length || ws.every(x => x.conf >= 0.75); c.lang = lang;
           onCall && onCall(c);
         });
-        say("voz: lista"); return r;
-      } catch (e) { say(e && e.message === "sin modelo" ? "voz: falta el modelo" : "voz: no disponible"); return null; }
+        return r;
+      } catch (e) { return null; }
+    };
+    const voices = async () => {                            // los idiomas de uno en uno: menos memoria al arrancar
+      say("voz: cargando"); const ok = [];
+      for (const l of langs) { const r = await voice(l); if (stopped) return; if (r) { recs.push(r); ok.push(label[l]); } }
+      say(ok.length ? `voz: ${ok.join(" + ")}` : "voz: falta el modelo");
     };
     if (src && src.getChannelData) {                       // vídeo de prueba: todo el audio de golpe
       sr = src.sampleRate; t0 = 0; const d = src.getChannelData(0), det = new HitDetector(sr);
-      hits(det, d, 0); rec = await voice();
-      if (rec) { for (let k = 0; k < d.length; k += sr) rec.acceptWaveformFloat(d.subarray(k, k + sr), sr); rec.retrieveFinalResult(); }
-      return { stop() { stopped = true; if (rec) rec.remove(); } };
+      hits(det, d, 0); await voices();
+      for (const r of recs) { for (let k = 0; k < d.length; k += sr) r.acceptWaveformFloat(d.subarray(k, k + sr), sr); r.retrieveFinalResult(); }
+      return { stop() { stopped = true; recs.forEach(r => r.remove()); } };
     }
     ctx = new AC(); sr = ctx.sampleRate; t0 = now() - ctx.currentTime * 1000;
     const det = new HitDetector(sr), inp = ctx.createMediaStreamSource(src);
@@ -208,13 +228,13 @@
     node.onaudioprocess = ev => {
       const d = ev.inputBuffer.getChannelData(0);
       hits(det, d, t0);
-      if (rec) rec.acceptWaveformFloat(d, sr);
+      for (const r of recs) r.acceptWaveformFloat(d, sr);
     };
     inp.connect(node); node.connect(ctx.destination);
-    voice().then(r => { rec = r; });
-    return { stop() { stopped = true; try { node.disconnect(); inp.disconnect(); ctx.close(); } catch (_) {} if (rec) rec.remove(); } };
+    voices();
+    return { stop() { stopped = true; try { node.disconnect(); inp.disconnect(); ctx.close(); } catch (_) {} recs.forEach(r => r.remove()); } };
   }
 
-  const api = { HitDetector, parse, fits, whoByCall, sameAsNow, combine, isScore, GRAMMAR, listen: browser ? listen : null, MODEL_URL, loadMs: 120000 };
+  const api = { HitDetector, parse, fits, whoByCall, sameAsNow, combine, isScore, grammar, GRAMMAR, listen: browser ? listen : null, MODELS, loadMs: 120000 };
   return api;
 });
