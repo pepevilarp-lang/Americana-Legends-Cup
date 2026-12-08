@@ -36,4 +36,30 @@ t("estadísticas: puntos por set", () => {
   const ai = play(start(), "a".repeat(24) + "bb"); const s = ST.perSet(ai);
   assert.deepStrictEqual(s, [{ set: 0, a: 24, b: 0 }, { set: 1, a: 0, b: 2 }]);
 });
+// ---- dos móviles a la vez: nada se cuenta dos veces ----
+const fp = SC.fp, init = start;
+t("si los dos jugadores apuntan el mismo punto, solo cuenta una vez", () => {
+  const ai0 = init(), ai1 = SC.step(ai0, { k: "pt", w: "a", base: fp(ai0.st) });   // los dos veían 0-0
+  const r = SC.step(ai1, { k: "pt", w: "a", base: fp(ai0.st) });
+  assert.strictEqual(r.stale, true); assert.strictEqual(r.ai.st.n, 1);
+});
+t("si uno apunta Pepe y el otro Eduardo a la vez, vale el primero y el segundo se entera", () => {
+  const ai0 = init(), ai1 = SC.step(ai0, { k: "pt", w: "a", base: fp(ai0.st) });
+  const r = SC.step(ai1, { k: "pt", w: "b", base: fp(ai0.st) });
+  assert.strictEqual(r.stale, true); assert.strictEqual(R.label(r.ai.st).a, "15");
+});
+t("dos «Deshacer» a la vez solo deshacen un punto", () => {
+  let ai = init(); for (const w of "aab") ai = SC.step(ai, { k: "pt", w, base: fp(ai.st) });
+  const b = fp(ai.st), u1 = SC.step(ai, { k: "undo", base: b });
+  assert.strictEqual(u1.st.n, 2);
+  assert.strictEqual(SC.step(u1, { k: "undo", base: b }).stale, true);
+});
+t("doble falta desde un móvil: dos faltas seguidas, cada una con su marcador", () => {
+  let ai = init(); const n0 = ai.st.n;
+  ai = SC.step(ai, { k: "fault", base: fp(ai.st) }); ai = SC.step(ai, { k: "fault", base: fp(ai.st) });
+  assert.strictEqual(ai.st.n, n0 + 1); assert.strictEqual(ai.st.last.df, true);
+});
+t("sin huella (versiones antiguas de la app) se aplica como antes", () => {
+  const ai = SC.step(init(), { k: "pt", w: "b" }); assert.strictEqual(ai.st.n, 1);
+});
 console.log(n + " pruebas del marcador compartido superadas");

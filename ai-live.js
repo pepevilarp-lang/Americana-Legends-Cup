@@ -11,7 +11,8 @@
    se pierda la bola) y lo que cantan los jugadores («quince–treinta», «fuera»,
    «segunda»…), reconocido dentro del móvil. Si vuelve a sacar desde el mismo
    lado, el primer saque fue falta.
-   Repeticiones: se guardan los últimos 16 s y se hace un clip por punto.
+   Repeticiones: APAGADAS en la primera versión (REPLAYS en tlc-score.js). Con true se
+   guardan los últimos 16 s y se hace un clip por punto.
    El vídeo no sale del móvil salvo hacia los espectadores de TLC LIVE.
    Módulos: ai-rules.js (reglas) · ai-vision.js (visión) · tlc-score.js
    (marcador compartido) · tlc-stats.js (estadísticas) · tlc-live.js (directo).
@@ -22,6 +23,7 @@
   const V = TLCVision, R = TLCRules, SC = TLCScore, AU = window.TLCAudio || null;
   const WW = 640, WH = 360, LOST_MS = 3500, LONG_MS = 8000, AUTO_CONF = "alta";   // LOST_MS: sin bola tanto tiempo = fin del punto (a media bola se pierde a menudo 1–2 s)
   const RP = { w: 426, h: 240, keep: 16000, every: 80, clipMax: 12000 };   // repeticiones: tamaño, ms guardados, ms entre imágenes, duración máxima
+  const REPLAYS = !!SC.REPLAYS;                                           // interruptor único en tlc-score.js (primera versión: apagado, ni se guardan imágenes)
   const DEBUG = /[?&#]aidebug/.test(location.href);                       // trazos internos de la IA, solo para desarrollo
   let A = null;
 
@@ -97,7 +99,7 @@
         <div class="ail-bar">
           <div class="ail-status"></div>
           <div class="ail-pts">${["a", "b"].map(sd => `<button class="ail-pt" data-ail="pt" data-side="${sd}" style="--c:${col(m[sd])}"><img src="${IMG(m[sd])}" alt=""><span>Punto ${esc(nm(m[sd]))}</span></button>`).join("")}</div>
-          <div class="ail-row small"><button data-ail="fault">Falta de saque</button><button data-ail="let">Let</button><button data-ail="undo">↩ Deshacer</button><button data-ail="replay">⟲ Repetición</button>
+          <div class="ail-row small"><button data-ail="fault">Falta de saque</button><button data-ail="let">Let</button><button data-ail="undo">↩ Deshacer</button>${REPLAYS ? `<button data-ail="replay">⟲ Repetición</button>` : ""}
             ${A.ai ? `<button data-ail="ia">${A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"}</button>${DEBUG ? `<button data-ail="debug">${A.debug ? "🙈 Ocultar trazos" : "👁 Trazos"}</button>` : ""}<label class="ail-imp">📥 Análisis de vídeo<input type="file" accept=".json,.jsonl,application/json" data-ail="import" hidden></label>` : ""}<button data-ail="end">Salir</button></div>
         </div></div>`;
       paintScore(); paintStatus(); return;
@@ -171,7 +173,7 @@
   function startMatch() {
     if (!A.st) A.st = R.create({ first: A.first, near: A.near });
     A.iaOn = A.iaOn && !!A.calib; resetVision();
-    A.rc = document.createElement("canvas"); A.rc.width = RP.w; A.rc.height = RP.h; A.rcx = A.rc.getContext("2d");
+    if (REPLAYS) { A.rc = document.createElement("canvas"); A.rc.width = RP.w; A.rc.height = RP.h; A.rcx = A.rc.getContext("2d"); }
     A.step = "live"; drawStep();
     send({ k: "init", st: A.st });
     A.syncT = setInterval(pullRemote, 800);
@@ -310,7 +312,8 @@
     A.busy++;
     return SC.commit(A.mid, cmd).then(d => {
       if (!A) return d; A.busy--;
-      if (d && d.ai) { A.rev = Math.max(A.rev, d.ai.rev || 0); A.st = d.ai.st; paintScore(); if (A.st.done && A.step === "live") finish(); }
+      if (d && d.stale) { A.rev = d.ai.rev || A.rev; A.st = d.ai.st; A.pending = null; paintProp(); paintScore(true); toast(cmd.k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil se adelantó: queda su marcador"); }
+      else if (d && d.ai) { A.rev = Math.max(A.rev, d.ai.rev || 0); A.st = d.ai.st; paintScore(); if (A.st.done && A.step === "live") finish(); }
       else if (cmd.k !== "log" && cmd.k !== "init") { const cur = (Store.matches[A.mid] || {}).ai; if (cur && cur.st) { A.st = cur.st; A.rev = cur.rev || 0; paintScore(); } toast("No se pudo guardar el punto. Revisa la conexión."); }
       return d;
     });
@@ -320,6 +323,7 @@
     if (A.rally && how !== "auto") { A.lastRally = rallyInfo(A.rally); resetVision(); }   // punto a mano con el peloteo abierto: se cierra sin juzgarlo
     const fault = dec.kind === "falta" || dec.kind === "falta?";
     const cmd = fault ? { k: "fault" } : dec.kind === "let" ? { k: "let" } : { k: "pt", w: dec.w, how: dec.ace ? "ace" : how, ace: !!dec.ace };
+    cmd.base = SC.fp(A.st);                                // si otro móvil ya lo apuntó, no se cuenta dos veces
     const pred = A.pending ? A.pending.pred : (how === "auto" ? dec : null);
     cmd.entry = { t: Date.now(), how, pred: pred && { w: pred.w || null, k: pred.kind, why: pred.why || "", c: pred.conf || "" },
       final: { w: dec.w || null, k: fault ? "falta" : dec.kind }, ...(meta || (A.pending && A.pending.meta) || {}) };
@@ -335,12 +339,12 @@
     send(cmd);
     afterPoint(before, loc);
   }
-  /* Tras cada cambio: repetición si el punto fue largo; estadísticas en el cambio de lado */
+  /* Tras cada cambio: repetición si el punto fue bueno (si REPLAYS); estadísticas en el cambio de lado */
   function afterPoint(before, n) {
     if (n.st.done) return finish();
     const chg = n.cho === n.st.n && n.cho !== A.seenCho;
     if (chg) A.seenCho = n.cho;
-    const ended = n.st.n > before.n, clip = ended ? makeClip(before, n.st) : null;
+    const ended = n.st.n > before.n, clip = ended && REPLAYS ? makeClip(before, n.st) : null;
     if (clip && clip.good) showClip(clip, chg ? showChangeover : null);
     else if (chg) showChangeover();
     else if (ended) hideChangeover();
@@ -356,15 +360,17 @@
     if (!changed) return;                                  // solo cambió el registro, no el marcador
     const P = A.pending;
     if (P && P.pred && ai.st.n > before.n) send({ k: "log", entry: { t: Date.now(), how: "otro móvil", pred: { w: P.pred.w || null, k: P.pred.kind, why: P.pred.why || "", c: P.pred.conf || "" }, final: { w: (ai.st.last && ai.st.last.w) || null, k: "punto" }, ...(P.meta || {}) } });
-    A.pending = null; paintProp(); paintScore(true);
+    if (A.rally) { A.lastRally = rallyInfo(A.rally); resetVision(); }   // ese peloteo ya lo apuntó otro: no se juzga otra vez
+    A.cues = []; A.pending = null; paintProp(); paintScore(true);
     showToast("Marcador actualizado desde otro móvil");
     afterPoint(before, ai);
   }
   async function undo() {
     if (A.rp) A.rp.close(true);
-    const d = await send({ k: "undo" });
+    const d = await send({ k: "undo", base: SC.fp(A.st) });
     if (!A) return;
     if (!d) { toast("No hay nada que deshacer"); return; }
+    if (d.stale) return;
     A.pending = null; A.seenCho = d.ai.cho; paintProp(); hideChangeover(); toast("Último punto deshecho");
   }
 

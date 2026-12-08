@@ -398,7 +398,7 @@
      El tiempo también cuenta (ctx.fps, ctx.start = fotograma en que empezó el punto):
        · un saque bota antes de FLY s; si el primer bote llega más tarde, no se vio el saque y no se juzga como saque
        · si pasan más de GAP s sin ningún evento, se ha perdido la bola: no se sabe quién golpeó y se espera al siguiente golpe */
-  const LINE = 0.05, CLEAR = 0.15, FLY = 1.6, GAP = 2.5, EARLY = 2.5;
+  const LINE = 0.05, CLEAR = 0.15, FLY = 1.6, GAP = 2.5, EARLY = 2.5, FAR = 2.5;
   function judge(events, ctx) {
     const { serverSide, deuce, coverage } = ctx;   // coverage: fracción de fotogramas del punto con bola seguida (0–1)
     const fps = ctx.fps || 30, sideOf = e => (e.g[1] < NET ? "near" : "far");
@@ -439,7 +439,8 @@
       if (serve) {
         if (s === serverSide) return { w: null, kind: "falta", why: "El saque no pasa la red", conf: q("media") };
         const mb = margin(e.g[0], e.g[1], ...serviceBox(serverSide, deuce));
-        if (mb < -CLEAR) return { w: null, kind: "falta", why: `Saque fuera del cuadro (${Math.round(-mb * 100)} cm)`, conf: q(mb < -0.4 ? "alta" : "media") };
+        // sin ver el golpe de saque, o a más de FAR m del cuadro, ese «bote» puede ser otra cosa (bola de repuesto, el bote antes de sacar): solo se pregunta
+        if (mb < -CLEAR) return { w: null, kind: "falta", why: `Saque fuera del cuadro (${Math.round(-mb * 100)} cm)`, conf: !seenServe || -mb > FAR ? "baja" : q(mb < -0.4 ? "alta" : "media") };
         if (mb < LINE) return { w: null, kind: "falta?", why: "Saque sobre la línea: revisa", conf: "baja" };
         serve = false; bounces = 1; continue;
       }
