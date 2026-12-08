@@ -13,7 +13,7 @@
    ===================================================================== */
 (function () {
   "use strict";
-  const REPLAYS = false;   // primera versión: sin pestaña ni lista de repeticiones (las crea ai-live.js, también apagado)
+  const REPLAYS = !!(window.TLCScore && TLCScore.REPLAYS);   // interruptor único en tlc-score.js (primera versión: apagado)
   const MAX_VIEWERS = 6, FRESH = 75000, BEAT = 20000, STALE_OFFER = 60000;
   const SC = () => window.TLCScore;
   const now = () => Date.now();

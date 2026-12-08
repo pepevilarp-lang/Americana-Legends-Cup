@@ -2,7 +2,7 @@
 
 _Última revisión: 8 de diciembre de 2026_
 
-> **Primera versión (8 dic. 2026): repeticiones APAGADAS** (`REPLAYS = false` en `ai-live.js` y `tlc-live.js`). El móvil que graba no guarda imágenes ni hace clips; el espectador no tiene pestaña «Repeticiones» ni «Últimas jugadas». Prioridad: que líneas, bola y jugadores se detecten bien. Se vuelven a activar poniendo `true` en los dos ficheros.
+> **Primera versión (8 dic. 2026): repeticiones APAGADAS** (`REPLAYS = false` en `tlc-score.js`, un solo interruptor para el móvil que graba y los que miran). El móvil que graba no guarda imágenes ni hace clips; el espectador no tiene pestaña «Repeticiones» ni «Últimas jugadas». Prioridad: que líneas, bola y jugadores se detecten bien. Se vuelven a activar poniendo `true` ahí.
 
 ## 1. Cómo es TLC hoy (lo que condiciona el diseño)
 

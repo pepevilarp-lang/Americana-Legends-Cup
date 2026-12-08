@@ -20,8 +20,12 @@
   const MAX_PREV = 15, MAX_LOG = 300;
 
   /* cmd: {k:"init", st} | {k:"pt", w, how, ace} | {k:"fault"} | {k:"let"} | {k:"undo"} | {k:"log"}; cmd.entry = registro opcional.
+     cmd.base = huella del marcador que veía quien lo apunta (fp). Si al guardar el marcador ya es otro, alguien se adelantó
+     (los dos jugadores apuntando el mismo punto, o dos «Deshacer»): no se aplica dos veces → { stale: true, ai }.
      Devuelve el nuevo m.ai, o null si no hay nada que hacer (deshacer sin historial, partido acabado). */
+  const fp = st => (st ? `${st.n}.${st.serveN}.${(st.sets || []).length}` : "");
   function step(ai, cmd, by) {
+    if (cmd.base != null && cmd.k !== "log" && cmd.k !== "init" && fp(ai.st) !== cmd.base) return { stale: true, ai };
     const n = { ...ai, prev: [...(ai.prev || [])], log: [...(ai.log || [])], pts: [...(ai.pts || [])] }, before = ai.st;
     if (cmd.k === "init") { n.st = cmd.st; n.prev = []; n.cho = null; n.pts = []; }
     else if (cmd.k === "undo") {
@@ -42,7 +46,7 @@
     return n;
   }
   const isLive = m => !!(m && m.ai && m.ai.st && !m.ai.st.done && m.status === "live");
-  const core = { step, isLive };
+  const core = { step, isLive, fp };
   if (typeof module === "object" && module.exports) { module.exports = core; return; }
   if (!R) return;
 
@@ -72,13 +76,19 @@
     if (d === cur) return d;
     return (await Store.setMatch(mid, d)) ? d : null;
   }
-  function commit(mid, cmd) {
+  /* Devuelve el doc guardado · null si falló · { stale: true, ai } si otro móvil ya lo había cambiado (no se aplica) */
+  async function commit(mid, cmd) {
     const by = (typeof S !== "undefined" && S.me) || "";
-    return patch(mid, cur => {
+    let stale = null;
+    const d = await patch(mid, cur => {
+      stale = null;                                        // la transacción puede repetirse: se decide con el último doc leído
       if (cmd.k === "init") return isLive(cur) ? cur : docOf(cur, step({ rev: (cur.ai && cur.ai.rev) || 0 }, cmd, by), mid);
       if (!cur.ai || !cur.ai.st) return null;
-      const n = step(cur.ai, cmd, by); return n ? docOf(cur, n, mid) : null;
+      const n = step(cur.ai, cmd, by);
+      if (n && n.stale) { stale = n; return null; }
+      return n ? docOf(cur, n, mid) : null;
     });
+    return stale || d;
   }
 
   /* ---------------- Quién puede qué ---------------- */
@@ -148,8 +158,10 @@
       : k === "how" ? [{ k: "log", entry: { t: Date.now(), how: "detalle", n: st.n, end: b.dataset.how, w: st.last && st.last.w, from: "otro móvil" } }]
       : [{ k: "undo" }];
     box.classList.add("busy");
-    let d = null; for (const c of cmds) { d = await commit(mid, c); if (!d) break; }
+    let d = null, cur = st;
+    for (const c of cmds) { if (c.k !== "log") c.base = fp(cur); d = await commit(mid, c); if (!d || d.stale) break; cur = d.ai.st; }
     box.classList.remove("busy");
+    if (d && d.stale) { box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); return toast(k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil acaba de apuntar ese punto: revisa el marcador"); }
     if (!d) return toast(k === "undo" ? "No hay nada que deshacer" : "No se pudo apuntar. Revisa la conexión.");
     if (navigator.vibrate) navigator.vibrate(12);
     mine = k === "pt" ? { mid, n: d.ai.st.n, at: Date.now() } : k === "how" ? null : mine;
@@ -180,5 +192,7 @@
   const prevScorer = window.openScorer;
   if (prevScorer) window.openScorer = function (id) { if (isLive(getMatch(id))) return window.openMatch(id); return prevScorer.apply(this, arguments); };
 
-  window.TLCScore = { ...core, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, panelHTML, sheet: fn => hooks.push(fn) };
+  /* Repeticiones: APAGADAS en la primera versión. Un solo interruptor para el móvil que graba (ai-live.js) y los que miran (tlc-live.js). */
+  const REPLAYS = false;
+  window.TLCScore = { ...core, REPLAYS, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, panelHTML, sheet: fn => hooks.push(fn) };
 })(typeof self !== "undefined" ? self : this);
