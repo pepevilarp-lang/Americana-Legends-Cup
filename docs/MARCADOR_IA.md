@@ -89,10 +89,10 @@ Lectura honesta:
 
 Todo dentro del móvil: el audio no se graba ni se envía.
 - **Golpes por sonido** (`HitDetector`): impacto de raqueta = «pop» agudo y corto (1,5–8 kHz, sube > 6 dB en 15 ms, > 12 dB sobre el fondo). Con los vídeos de la liga: el saque de Álvaro y los 7 golpes de Marcos (jugador cercano) se detectan; los del jugador lejano, más flojos y con alguna falsa alarma. Uso: el punto no se cierra mientras se oyen golpes (hasta 9 s sin ver la bola).
-- **Lo que se canta** (Vosk, sin conexión, vocabulario cerrado): «quince–treinta», «iguales», «ventaja (al saque / al resto / nombre)», «juego», «fuera», «falta», «segunda», «doble falta», «let». Un marcador cantado se compara con el que saldría si gana cada uno (`whoByCall`); repetir el marcador actual no cuenta (`sameAsNow`). En el tie-break el orden de los números es dudoso: se confirma.
+- **Lo que se canta**, en castellano y en catalán (Vosk, sin conexión, vocabulario cerrado, un reconocedor por idioma): «quince–treinta» / «quinze–trenta», «iguales», «ventaja (al saque / al resto / nombre)», «juego», «fuera», «falta», «segunda», «doble falta», «let». Un marcador cantado se compara con el que saldría si gana cada uno (`whoByCall`); repetir el marcador actual no cuenta (`sameAsNow`). En el tie-break el orden de los números es dudoso: se confirma.
 - **Segundo saque**: si el mismo jugador vuelve a sacar desde la misma mitad sin que cambie el marcador, el primero fue falta; si cambia de mitad, se jugó un punto.
 - **combine()**: lo cantado manda (si la cámara no contradice → ALTA, se apunta solo con Deshacer; si contradice → se confirma). «Fuera» tras el último golpe → punto para el otro.
-- Modelo: `/models/vosk-model-small-es.tar.gz` (vosk-model-small-es-0.42, Apache-2.0). Sin él la app sigue: «🎙 voz: falta el modelo» y solo usa los golpes.
+- Modelos: `/models/vosk-model-small-es.tar.gz` y `/models/vosk-model-small-ca.tar.gz` (Apache-2.0). Probado con voz sintética mezclada con ruido de pista (hasta 0 dB): cada modelo entiende su idioma; lo que el otro modelo oye mal casi nunca cuadra con el marcador y, si dos frases señalan ganadores distintos, no se decide por la voz.
 
 ### Dos puntos completos con resultado conocido (7 dic. 2026)
 

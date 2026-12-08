@@ -43,7 +43,7 @@
   function close() {
     if (!A) return;
     cancelAnimationFrame(A.raf); if (A.vfc && A.video && A.video.cancelVideoFrameCallback) A.video.cancelVideoFrameCallback(A.vfc);
-    clearInterval(A.syncT); clearTimeout(A.choT); clearTimeout(A.toastT);
+    clearInterval(A.syncT); clearTimeout(A.choT); clearTimeout(A.toastT); clearTimeout(A.cueT);
     if (A.rp) A.rp.close(true);
     if (A.bc) A.bc.stop();
     if (A.stream) A.stream.getTracks().forEach(t => t.stop());
@@ -203,20 +203,27 @@
     while (A.hitQ.length && A.hitQ[0] <= t) { A.lastHit = A.hitQ.shift(); if (A.rally) A.rally.hits = (A.rally.hits || 0) + 1; }
     while (A.cueQ.length && A.cueQ[0].t <= t) onCue(A.cueQ.shift());
   }
+  /* Los dos reconocedores (castellano y catalán) contestan casi a la vez: se junta lo oído en 1,2 s y se decide una vez */
   function onCue(c) {
     A.heard = c.text; A.heardT = now(); paintStatus();
-    if (A.st.done) return;
-    (A.cues = A.cues || []).push(c); if (A.cues.length > 12) A.cues.shift();
+    (A.cueBuf = A.cueBuf || []).push(c);
+    clearTimeout(A.cueT); A.cueT = setTimeout(() => { if (A) { const l = A.cueBuf; A.cueBuf = []; onCues(l); } }, 1200);
+  }
+  function onCues(list) {
+    if (A.st.done || !list.length) return;
+    (A.cues = A.cues || []).push(...list); if (A.cues.length > 16) A.cues.splice(0, A.cues.length - 16);
     const P = A.pending;
     if (P && P.base) {                                     // hay un punto pendiente: lo oído puede decidirlo
-      P.cues.push(c); P.pred = AU.combine(P.base, P.cues, { before: A.st, hitter: P.hitter, sameHalf: P.sameHalf });
+      P.cues.push(...list); P.pred = AU.combine(P.base, P.cues, { before: A.st, hitter: P.hitter, sameHalf: P.sameHalf });
       return decide();
     }
     if (P || A.rally) return;                              // en pleno punto: se usará al cerrarlo
-    if (AU.sameAsNow(A.st, c)) return;                     // repiten el marcador que ya está
-    const pred = AU.combine({}, [c], { before: A.st });
-    if (pred.w || pred.kind === "falta") { A.pending = { base: {}, cues: [c], pred, meta: { from: "voz" } }; return decide(); }
-    if (AU.isScore(c) && A.lastPt && AU.whoByCall(A.lastPt.before, c) === R.O(A.lastPt.w)) showToast(`Han cantado «${c.text}»: no cuadra con el último punto`, true);
+    const fresh = list.filter(c => !AU.sameAsNow(A.st, c));   // repetir el marcador que ya está no es un punto nuevo
+    if (!fresh.length) return;
+    const pred = AU.combine({}, fresh, { before: A.st });
+    if (pred.w || pred.kind === "falta") { A.pending = { base: {}, cues: fresh, pred, meta: { from: "voz" } }; return decide(); }
+    const c = fresh.find(x => AU.isScore(x) && A.lastPt && AU.whoByCall(A.lastPt.before, x) === R.O(A.lastPt.w));
+    if (c) showToast(`Han cantado «${c.text}»: no cuadra con el último punto`, true);
   }
   /* Con lo que haya: ALTA → se apunta solo (con Deshacer) · si no, se pregunta */
   function decide() {

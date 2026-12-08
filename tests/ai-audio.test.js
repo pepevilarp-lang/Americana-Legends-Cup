@@ -30,6 +30,19 @@ t("entiende las formas de cantar", () => {
   assert.strictEqual(A.parse("doble falta").double, true);
   assert.strictEqual(A.parse("segunda").second, true);
 });
+t("en catalán también", () => {
+  assert.deepStrictEqual(A.parse("quinze zero").pair, [15, 0]);
+  assert.deepStrictEqual(A.parse("trenta quinze").pair, [30, 15]);
+  assert.deepStrictEqual(A.parse("quinze tots").pair, [15, 15]);
+  assert.strictEqual(A.parse("iguals").deuce, true);
+  assert.strictEqual(A.parse("avantatge al servei").adv, "srv");
+  assert.strictEqual(A.parse("joc").game, true);
+  assert.strictEqual(A.parse("fora").out, true);
+  assert.strictEqual(A.parse("segona").second, true);
+  assert.deepStrictEqual(A.parse("set cinc").pair, [7, 5]);              // tie-break: «set» es 7
+  assert.strictEqual(who(S(), "zero quinze"), "b");
+  assert.strictEqual(who(pts(S(), "aabbb"), "joc"), "b");
+});
 t("el marcador cantado dice quién ganó (el que saca se canta primero)", () => {
   assert.strictEqual(who(S(), "quince nada"), "a");
   assert.strictEqual(who(S(), "nada quince"), "b");
@@ -77,6 +90,21 @@ t("si lo cantado y la cámara no coinciden, pregunta", () => {
   const r = A.combine({ w: "a", conf: "media" }, [A.parse("nada quince")], ctx(S()));
   assert.strictEqual(r.w, "b"); assert.strictEqual(r.conf, "media");
 });
+t("si los dos reconocedores dicen ganadores distintos, no decide por la voz", () => {
+  const r = A.combine({ w: null, conf: "baja" }, [A.parse("quince nada"), A.parse("zero quinze")], ctx(S()));
+  assert.strictEqual(r.conf, "baja");
+  const same = A.combine({}, [A.parse("quince nada"), A.parse("quinze zero")], ctx(S()));   // los dos dicen lo mismo
+  assert.strictEqual(same.w, "a"); assert.strictEqual(same.conf, "alta");
+});
+t("lo dudoso de un reconocedor no estropea lo seguro del otro", () => {
+  const dud = A.parse("nada quince"); dud.sure = false;
+  const r = A.combine({}, [A.parse("quince nada"), dud], ctx(S()));
+  assert.strictEqual(r.w, "a"); assert.strictEqual(r.conf, "alta");
+  assert.strictEqual(A.parse("Quinze Zero").text, "quinze zero");          // se muestra tal cual se dijo
+});
+t("lo mal oído del otro idioma (palabras sueltas) no decide nada", () => {
+  for (const x of ["dues", "zero", "a onze", "trenta a", "quinze al dos", "treinta"]) assert.strictEqual(A.combine({}, [A.parse(x)], ctx(S())).w, null, x);
+});
 t("palabras dudosas (poca confianza del reconocedor) piden confirmar", () => {
   const c = A.parse("quince nada"); c.sure = false;
   assert.strictEqual(A.combine({}, [c], ctx(S())).conf, "media");
@@ -97,7 +125,9 @@ t("«fuera» tras el último golpe: gana el otro", () => {
 t("doble falta solo en el segundo saque", () => {
   assert.strictEqual(A.combine({}, [A.parse("doble falta")], ctx(R.fault(S()))).conf, "alta");
 });
-t("el vocabulario del reconocedor incluye todo lo que se entiende", () => {
-  for (const w of ["quince", "treinta", "cuarenta", "iguales", "ventaja", "juego", "fuera", "falta", "segunda", "doble", "let"]) assert.ok(A.GRAMMAR.includes(w), w);
+t("el vocabulario de cada reconocedor incluye todo lo que se entiende", () => {
+  for (const w of ["quince", "treinta", "cuarenta", "iguales", "ventaja", "juego", "fuera", "falta", "segunda", "doble", "let"]) assert.ok(A.grammar("es").includes(w), w);
+  for (const w of ["quinze", "trenta", "quaranta", "iguals", "avantatge", "joc", "fora", "falta", "segona", "doble", "let", "zero", "res"]) assert.ok(A.grammar("ca").includes(w), w);
+  assert.ok(A.grammar("es", ["marcos"]).includes("marcos"));
 });
 console.log(n + " pruebas de audio superadas");
