@@ -70,4 +70,12 @@ t("corregir el marcador se guarda, se puede deshacer y deja fuera órdenes vieja
   assert.deepStrictEqual(SC.step(e, { k: "undo" }).st, ai.st);
   assert.strictEqual(SC.step(ai, { k: "edit", to: { sets: [], cur: { a: 6, b: 1 }, game: { a: 0, b: 0 }, server: "a", near: "a" } }), null);   // imposible: no se guarda
 });
+t("regla de oro: nada del marcador ni de la IA cambia un resultado guardado", () => {
+  const done = { status: "done", sets: [{ a: 6, b: 4 }, { a: 6, b: 3 }], ai: { st: { n: 3 } } };
+  assert.strictEqual(SC.keepsResult(done, { ...done, status: "live", sets: [] }), false);           // volver a «en directo»
+  assert.strictEqual(SC.keepsResult(done, { ...done, sets: [{ a: 6, b: 4 }] }), false);              // tocar los sets
+  assert.strictEqual(SC.keepsResult({ status: "wo", sets: [] }, { status: "live", sets: [] }), false);
+  assert.strictEqual(SC.keepsResult(done, { ...done, ref: { id: "marc" }, live: { on: false } }), true);   // árbitro o directo: sí
+  assert.strictEqual(SC.keepsResult({ status: "live", sets: [] }, { status: "live", sets: [{ a: 1, b: 0 }] }), true);   // en juego: normal
+});
 console.log(n + " pruebas del marcador compartido superadas");
