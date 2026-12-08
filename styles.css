@@ -1819,3 +1819,8 @@ body.rm-on{overflow:hidden}
 .rm-btns .rm-ok{background:var(--ball);color:#06173F;border-color:var(--ball)}
 #tlc-rm-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:8000;border:0;border-radius:999px;padding:12px 18px;background:#06173F;color:#fff;font:700 14.5px "Inter Tight",system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35),inset 0 0 0 1.5px var(--ball);display:flex;align-items:center;gap:8px;white-space:nowrap}
 #tlc-rm-pill b{color:var(--ball)}
+.mc-retry{display:block;margin:12px auto 0;border:0;border-radius:999px;background:var(--ball);color:#06173F;font:800 14px "Inter Tight",system-ui,sans-serif;padding:10px 18px}
+.mc-novid span{max-width:420px;margin-left:auto;margin-right:auto;line-height:1.35}
+.rf-line{margin:10px 2px 0;color:var(--ice);font:700 14px "Inter Tight",system-ui,sans-serif}.rf-line b{color:#fff}
+.mc-big .mc-cta{margin-top:10px;width:100%}
+.rm-setup{display:grid;gap:10px}.rm-setup b{font:900 18px "Inter Tight",system-ui,sans-serif}.rm-setup p{margin:4px 0 0;color:var(--ice);font-size:13.5px}

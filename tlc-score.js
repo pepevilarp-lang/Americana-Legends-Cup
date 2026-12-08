@@ -95,7 +95,19 @@
   /* ---------------- Quién puede qué ---------------- */
   const isAdmin = () => { try { return !!(typeof Store !== "undefined" && Store.isAdmin); } catch (_) { return false; } };
   const plays = m => !!(typeof S !== "undefined" && S.me && m && (S.me === m.a || S.me === m.b));
-  const canScore = m => isAdmin() || plays(m);
+  /* Árbitro: cualquiera de la liga que esté mirando puede llevar el marcador (m.ref = {id, at}). Uno a la vez; se puede relevar. */
+  const me = () => (typeof S !== "undefined" && S.me) || "";
+  const isRef = m => !!(m && m.ref && m.ref.id && m.ref.id === me());
+  const refName = m => (m && m.ref && m.ref.id ? nm(m.ref.id) : "");
+  const canScore = m => isAdmin() || plays(m) || isRef(m);
+  async function claimRef(mid) { const id = me(); if (!id) return null; return patch(mid, cur => ({ ...cur, ref: { id, at: Date.now() } })); }
+  async function dropRef(mid) { const id = me(); return patch(mid, cur => (cur.ref && cur.ref.id === id ? { ...cur, ref: null } : null)); }
+  /* Empezar a llevar un partido que nadie ha empezado (sin cámara): marcador a 0-0 y tú de árbitro */
+  async function startAsRef(mid, first) {
+    const d = await commit(mid, { k: "init", st: R.create({ first, near: first }) });
+    if (!d || d.stale) return null;
+    return claimRef(mid);
+  }
 
   /* ---------------- Marcador grande (ficha del partido, Match Center) ---------------- */
   function scoreRows(m, cls = "lv") {
@@ -181,20 +193,21 @@
     for (const [id, m0] of Object.entries(Store.matches)) {
       if (!isLive(m0)) continue;
       const m = getMatch(id);                                                      // los jugadores salen del calendario
-      if (!m || (m.a !== S.me && m.b !== S.me)) continue;
+      const ref = m0.ref && m0.ref.id;
+      if (!m || (m.a !== S.me && m.b !== S.me && ref !== S.me)) continue;
       if (m0.live && m0.live.on && m0.live.host === S.me) continue;              // este móvil es el que graba
       if (Date.now() - (m0.ai.at || 0) > 3 * 3600 * 1000) continue;              // un directo olvidado de hace horas
-      return id;
+      return { id, auto: !ref || ref === S.me };                                 // si lo lleva otro árbitro, el jugador no se lo abre solo
     }
     return null;
   }
-  function openRemote(mid) {
+  function openRemote(mid, opt = {}) {
     closeRemote();
     const el = document.createElement("div"); el.id = "tlc-remote"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Mando del partido");
     document.body.appendChild(el); document.body.classList.add("rm-on");
-    RM = { mid, el, key: "", draft: null };
+    RM = { mid, el, key: "", draft: null, setup: !!opt.setup };
     el.innerHTML = `<div class="rm"><header class="rm-top"><button class="rm-x" data-rm="close" aria-label="Cerrar">‹</button>
-      <div class="rm-t"><b>Mando del partido</b><span><span class="livedot"></span> Tú juegas · lo que apuntes lo ven todos al momento</span></div></header>
+      <div class="rm-t"><b>Mando del partido</b><span class="rm-role"></span></div></header>
       <div class="lv rm-lv" data-mid="${mid}"></div><div class="rm-acts"></div><div class="rm-ed" hidden></div></div>`;
     paintRemote(); RM.t = setInterval(paintRemote, 700);
     try { sessionStorage.setItem("tlc_rm_" + mid, "1"); } catch (_) {}
@@ -203,12 +216,21 @@
   function paintRemote(force) {
     if (!RM) return;
     const m = getMatch(RM.mid);
+    if (RM.setup && !isLive(m)) {                          // árbitro de un partido que nadie ha empezado: quién saca primero
+      if (RM.key === "setup") return; RM.key = "setup";
+      RM.el.querySelector(".rm-role").innerHTML = `${esc(nm(m.a))} vs ${esc(nm(m.b))} · sin cámara, solo marcador`;
+      RM.el.querySelector(".rm-lv").innerHTML = `<div class="rm-setup"><b>¿Quién saca primero?</b>${["a", "b"].map(sd => `<button class="lv-pt" data-rs="${sd}" style="--c:${col(m[sd])}">${esc(nm(m[sd]))}</button>`).join("")}<p>Tú llevarás el marcador como árbitro. Los demás lo ven en directo y los jugadores pueden corregirlo.</p></div>`;
+      RM.el.querySelector(".rm-acts").innerHTML = ""; return;
+    }
+    RM.setup = false;
+    if (isLive(m) && !canScore(m)) { closeRemote(); return toast(m.ref && m.ref.id ? `${refName(m)} lleva ahora el marcador` : "Ya no puedes llevar este marcador"); }
     if (!isLive(m)) { closeRemote(); return toast(m && m.ai && m.ai.st && m.ai.st.done ? "Partido terminado" : "El partido ya no está en directo"); }
     const key = `${m.ai.rev}|${canScore(m)}`;
     if (force || key !== RM.key) {
       RM.key = key; RM.el.querySelector(".rm-lv").innerHTML = panelHTML(m, { lean: true });
-      const watch = window.TLCLive && TLCLive.liveOn && TLCLive.liveOn(m);
-      RM.el.querySelector(".rm-acts").innerHTML = `<button data-rm="edit">✏️ Corregir marcador</button>${watch ? `<button data-rm="watch">📺 Ver el directo</button>` : ""}`;
+      const watch = window.TLCLive && TLCLive.liveOn && TLCLive.liveOn(m), ref = refName(m);
+      RM.el.querySelector(".rm-role").innerHTML = `<span class="livedot"></span> ${isRef(m) ? "Eres el árbitro" : plays(m) ? "Tú juegas" : "Organizador"}${ref && !isRef(m) ? ` · árbitro: ${esc(ref)}` : ""} · lo ven todos al momento`;
+      RM.el.querySelector(".rm-acts").innerHTML = `<button data-rm="edit">✏️ Corregir marcador</button>${watch ? `<button data-rm="watch">📺 Ver el directo</button>` : ""}${isRef(m) ? `<button data-rm="unref">Dejar de arbitrar</button>` : ""}`;
       if (RM.draft && RM.draft.base !== fp(m.ai.st)) { RM.draft = null; paintEdit(); toast("Otro móvil cambió el marcador: vuelve a corregir si hace falta"); }
     }
   }
@@ -262,21 +284,38 @@
       RM.draft = null; paintEdit(); paintRemote(true); toast("Marcador corregido");
     }
   }
+  /* Línea de árbitro y botones (ficha del partido y Match Center) */
+  function refBar(m, id) {
+    if (!me() || (typeof result === "function" && result(m)) || (m.ai && m.ai.st && m.ai.st.done)) return "";
+    const ref = refName(m);
+    if (!isLive(m)) return `<button class="btn ghost mc-cta" data-ref-start="${id}">🧑‍⚖️ Llevar el marcador (árbitro)</button>`;
+    if (isRef(m)) return `<button class="btn ghost mc-cta" data-rm-open="${id}">🧑‍⚖️ Eres el árbitro · abrir el mando</button>`;
+    if (plays(m) || isAdmin()) return ref ? `<p class="rf-line">🧑‍⚖️ Árbitro: <b>${esc(ref)}</b></p>` : "";
+    return `${ref ? `<p class="rf-line">🧑‍⚖️ Árbitro: <b>${esc(ref)}</b></p>` : ""}<button class="btn ghost mc-cta" data-ref-claim="${id}">🧑‍⚖️ ${ref ? "Relevar al árbitro" : "Hacerme árbitro"}</button>`;
+  }
   /* Botón flotante y apertura automática (una vez por partido) */
   function pill() {
     let p = document.getElementById("tlc-rm-pill");
-    const mid = !RM && !document.getElementById("ai-live") && !document.getElementById("tlc-mc") ? myLive() : null;
+    const hit = !RM && !document.getElementById("ai-live") && !document.getElementById("tlc-mc") ? myLive() : null, mid = hit && hit.id;
     if (!mid) { if (p) p.remove(); return; }
     if (!p) { p = document.createElement("button"); p.id = "tlc-rm-pill"; document.body.appendChild(p); }
-    p.dataset.rmOpen = mid; p.innerHTML = `<span class="livedot"></span> Estás jugando · <b>Mando</b>`;
+    p.dataset.rmOpen = mid; p.innerHTML = `<span class="livedot"></span> ${isRef(getMatch(mid)) ? "Eres el árbitro" : "Estás jugando"} · <b>Mando</b>`;
     let seen = false; try { seen = !!sessionStorage.getItem("tlc_rm_" + mid); } catch (_) {}
-    if (!seen && !document.body.classList.contains("mo")) openRemote(mid);
+    if (hit.auto && !seen && !document.body.classList.contains("mo")) openRemote(mid);
   }
   setInterval(pill, 3000); setTimeout(pill, 1500);
   document.addEventListener("click", e => {
-    const t = e.target.closest && e.target.closest("[data-rm],[data-rm-open],[data-ed]"); if (!t) return;
+    const t = e.target.closest && e.target.closest("[data-rm],[data-rm-open],[data-ed],[data-ref-start],[data-ref-claim],[data-rs]"); if (!t) return;
     if (t.dataset.rmOpen) return openRemote(t.dataset.rmOpen);
+    if (t.dataset.refStart) { e.preventDefault(); if (typeof closeModal === "function") closeModal(); return openRemote(t.dataset.refStart, { setup: true }); }
+    if (t.dataset.refClaim) {
+      e.preventDefault(); const mid = t.dataset.refClaim, m = getMatch(mid);
+      if (m.ref && m.ref.id && m.ref.id !== me() && t.dataset.sure !== "1") { t.dataset.sure = "1"; t.textContent = `Lo lleva ${refName(m)}: toca otra vez para relevarle`; return; }
+      return claimRef(mid).then(d => { if (!d) return toast("No se pudo. Revisa la conexión."); if (typeof closeModal === "function") closeModal(); toast("Ahora llevas tú el marcador"); openRemote(mid); });
+    }
     if (!RM) return;
+    if (t.dataset.rs) { t.disabled = true; return startAsRef(RM.mid, t.dataset.rs).then(d => { if (!d) { t.disabled = false; return toast("No se pudo empezar. Revisa la conexión."); } RM.key = ""; paintRemote(true); }); }
+    if (t.dataset.rm === "unref") return dropRef(RM.mid).then(() => { toast("Ya no eres el árbitro"); closeRemote(); });
     if (t.dataset.ed) return editAct(t);
     if (t.dataset.rm === "close") return closeRemote();
     if (t.dataset.rm === "edit") return RM.draft ? (RM.draft = null, paintEdit()) : startEdit();
@@ -286,6 +325,7 @@
   /* ---------------- Un solo punto de enganche con la ficha del partido ----------------
      Los módulos registran lo que quieren añadir arriba de la ficha (ver en directo, retransmitir, Marcador IA). */
   const hooks = [];
+  hooks.push((m, id) => refBar(m, id));                   // árbitro: llevar o relevar el marcador
   let sheetT = 0;
   const prevOpen = window.openMatch;
   window.openMatch = function (id) {
@@ -308,5 +348,5 @@
 
   /* Repeticiones: APAGADAS en la primera versión. Un solo interruptor para el móvil que graba (ai-live.js) y los que miran (tlc-live.js). */
   const REPLAYS = false;
-  window.TLCScore = { ...core, REPLAYS, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, panelHTML, openRemote, sheet: fn => hooks.push(fn) };
+  window.TLCScore = { ...core, REPLAYS, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, panelHTML, openRemote, refBar, isRef, refName, sheet: fn => hooks.push(fn) };
 })(typeof self !== "undefined" ? self : this);

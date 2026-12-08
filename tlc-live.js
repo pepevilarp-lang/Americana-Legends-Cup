@@ -24,10 +24,11 @@
 
   /* ---------- Servidores para conectar (STUN; TURN si está configurado en /api/ice) ---------- */
   let ICE = null;
+  let TURN = false;                                        // ¿hay servidor de relevo? sin él, entre datos móviles a menudo no conecta
   async function ice() {
     if (ICE) return ICE;
     ICE = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"] }];
-    try { const r = await fetch("/api/ice", { cache: "no-store" }); if (r.ok) { const j = await r.json(); if (j.iceServers && j.iceServers.length) ICE = j.iceServers; } } catch (_) {}
+    try { const r = await fetch("/api/ice", { cache: "no-store" }); if (r.ok) { const j = await r.json(); if (j.iceServers && j.iceServers.length) ICE = j.iceServers; TURN = !!j.turn; } } catch (_) {}
     return ICE;
   }
   // SDP completo (sin «trickle»): una sola escritura por oferta y por respuesta
@@ -218,9 +219,9 @@
     $(".mc-view").textContent = on ? `👁 ${L.viewers || 0}` : "";
     $(".mc-time").textContent = on && L.started ? fmtDur(now() - L.started) : "";
     put(".mc-ovl", `${rev}|${m.status}`, () => overlayHTML(m));
-    put(".mc-novid", `${on}|${done}|${m.status}`, () => `<div><b>${esc(nm(m.a))} <em>vs</em> ${esc(nm(m.b))}</b><span>${done ? "Partido terminado" : on ? "Conectando con la cámara…" : m.status === "live" ? "Sin cámara: marcador en directo" : "Aún no ha empezado la emisión"}</span></div>`);
+    put(".mc-novid", `${on}|${done}|${m.status}|${MC.status}`, () => `<div><b>${esc(nm(m.a))} <em>vs</em> ${esc(nm(m.b))}</b><span>${done ? "Partido terminado" : on ? (PHASE[MC.status] || PHASE.connecting) + (["noanswer", "blocked", "lost"].includes(MC.status) ? `<button class="mc-retry" data-mc="retry">Reintentar ahora</button>` : "") : m.status === "live" ? "Sin cámara: marcador en directo" : "Aún no ha empezado la emisión"}</span></div>`);
     $(".mc-novid").hidden = on && MC.status === "connected";
-    const conn = { lost: "Se ha perdido la señal. Reconectando…", full: `Directo lleno (${MAX_VIEWERS}/${MAX_VIEWERS}). Lo vuelvo a intentar en un momento.` }[MC.status] || "";
+    const conn = { full: `Directo lleno (${MAX_VIEWERS}/${MAX_VIEWERS}). Lo vuelvo a intentar en un momento.` }[MC.status] || "";
     $(".mc-conn").textContent = conn; $(".mc-conn").hidden = !on || !conn;
     const body = { live: liveTab, stats: () => (window.TLCStats ? TLCStats.html(m, m.ai) : ""), replays: replaysTab, info: infoTab }[MC.tab];
     put(".mc-body", `${MC.tab}|${rev}|${MC.order.length}|${on}|${done}|${MC.v || 0}`, () => body(m));
@@ -228,7 +229,7 @@
   }
   function liveTab(m) {
     const has = m.ai && m.ai.st, recent = !REPLAYS ? [] : MC.order.slice(-3).reverse().map(id => MC.clips[id]).filter(Boolean);
-    return `<div class="mc-big">${has ? `<div class="lv mc-lv" data-mid="${m.id}">${SC().panelHTML(m, { lean: true })}</div>` : overlayHTML(m)}</div>
+    return `<div class="mc-big">${has ? `<div class="lv mc-lv" data-mid="${m.id}">${SC().panelHTML(m, { lean: true })}</div>` : overlayHTML(m)}${SC().refBar ? SC().refBar(m, MC.mid) : ""}</div>
       ${recent.length ? `<h4 class="mc-h">Últimas jugadas</h4><div class="mc-clips">${recent.map(clipCard).join("")}</div>` : ""}
       ${has && window.TLCStats ? `<h4 class="mc-h">Así va</h4>${TLCStats.momentum(m, m.ai) || `<p class="vz-empty">El gráfico aparece con los primeros puntos.</p>`}` : ""}`;
   }
@@ -248,17 +249,27 @@
     return `<div class="mc-pls">${card(m.a)}<span class="mc-vs">VS</span>${card(m.b)}</div>
       <dl class="mc-dl"><dt>Competición</dt><dd>Legends Cup · ${m.playoff ? esc(PO_LABEL[m.id] || "Playoff") : "Jornada " + m.j} · individuales</dd>
       ${m.date ? `<dt>Día</dt><dd>${esc(fmtDay(m.date))}${m.time ? " · " + esc(m.time) : ""}</dd>` : ""}${m.court ? `<dt>Pista</dt><dd>${esc(m.court)}</dd>` : ""}
-      ${L.host ? `<dt>Emite</dt><dd>${esc(nm(L.host))}</dd>` : ""}${L.started ? `<dt>Empezó</dt><dd>${new Date(L.started).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</dd>` : ""}
+      ${L.host ? `<dt>Emite</dt><dd>${esc(nm(L.host))}</dd>` : ""}${SC().refName && SC().refName(m) ? `<dt>Árbitro</dt><dd>${esc(SC().refName(m))}</dd>` : ""}${L.started ? `<dt>Empezó</dt><dd>${new Date(L.started).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</dd>` : ""}
       <dt>Quién puede verlo</dt><dd>Solo los jugadores de la liga con su cuenta. El vídeo va directo del móvil que graba al tuyo y no se guarda en ningún servidor.</dd></dl>`;
   }
 
-  /* ---------- Conexión del espectador ---------- */
+  /* ---------- Conexión del espectador ----------
+     Fases que ve el espectador (en vez de «Conectando…» para siempre) */
+  const PHASE = {
+    connecting: "Preparando la conexión…",
+    asked: "Avisando al móvil que graba…",
+    noanswer: "El móvil que graba no responde. Que tenga la app abierta con la pantalla encendida. Lo sigo intentando…",
+    answered: "Conectando el vídeo…",
+    blocked: "Vuestras redes no dejan conectar los móviles directamente (pasa a menudo con datos móviles). Probad con el wifi del club. Lo sigo intentando…",
+    lost: "Se ha perdido la señal. Reconectando…",
+    full: "Directo lleno. Lo vuelvo a intentar en un momento.",
+  };
   function hangup() { if (!MC) return; clearInterval(MC.wait); try { MC.pc && MC.pc.close(); } catch (_) {} MC.pc = null; MC.dc = null; }
   async function connect() {
     if (!MC) return;
     const mid = MC.mid;
     if (!liveOn(getMatch(mid))) { MC.status = "off"; return; }
-    hangup(); MC.status = "connecting"; const vid = MC.vid = rid();
+    hangup(); if (!["noanswer", "blocked", "lost"].includes(MC.status)) MC.status = "connecting"; const vid = MC.vid = rid();
     try {
       const pc = MC.pc = new RTCPeerConnection({ iceServers: await ice() });
       pc.addTransceiver("video", { direction: "recvonly" });
@@ -268,26 +279,33 @@
         if (!MC || MC.pc !== pc) return;
         const s = pc.connectionState;
         if (s === "connected") { MC.status = "connected"; MC.tries = 0; paint(); }
-        if (s === "failed" || s === "disconnected") { MC.status = "lost"; paint(); clearTimeout(MC.retryT); MC.retryT = setTimeout(() => { if (MC && MC.pc === pc && pc.connectionState !== "connected") retry(); }, s === "failed" ? 500 : 5000); }
+        if (s === "failed" || s === "disconnected") { MC.status = s === "failed" && MC.status === "answered" ? "blocked" : "lost"; paint(); clearTimeout(MC.retryT); MC.retryT = setTimeout(() => { if (MC && MC.pc === pc && pc.connectionState !== "connected") retry(); }, s === "failed" ? 500 : 5000); }
       };
       await pc.setLocalDescription(await pc.createOffer());
       await gathered(pc);
       if (!MC || MC.pc !== pc) return;
       await setLive(mid, L => (L.on ? { ...L, offers: { ...(L.offers || {}), [vid]: { sdp: pc.localDescription.sdp, who: (S && S.me) || "", at: now() } } } : L));
-      const t0 = now();
+      const t0 = now(); if (MC.status === "connecting") MC.status = "asked"; paint();
       MC.wait = setInterval(async () => {
         if (!MC || MC.pc !== pc) return;
         const ans = (((Store.matches[mid] || {}).live || {}).answers || {})[vid];
         if (ans === "FULL") { clearInterval(MC.wait); MC.status = "full"; paint(); MC.retryT = setTimeout(retry, 30000); return; }
-        if (ans) { clearInterval(MC.wait); try { await pc.setRemoteDescription({ type: "answer", sdp: ans }); } catch (e) { console.warn(e); retry(); } return; }
-        if (now() - t0 > 25000) { clearInterval(MC.wait); retry(); }
+        if (ans) {
+          clearInterval(MC.wait); MC.status = "answered"; paint();
+          try { await pc.setRemoteDescription({ type: "answer", sdp: ans }); } catch (e) { console.warn(e); return retry(); }
+          // respondió pero en 15 s no hay vídeo: la red no deja pasar (sin servidor de relevo)
+          MC.retryT = setTimeout(() => { if (MC && MC.pc === pc && pc.connectionState !== "connected") { MC.status = "blocked"; paint(); retry("blocked"); } }, 15000);
+          return;
+        }
+        if (now() - t0 > 10000 && MC.status !== "noanswer") { MC.status = "noanswer"; paint(); }
+        if (now() - t0 > 25000) { clearInterval(MC.wait); retry("noanswer"); }
       }, 900);
     } catch (e) { console.warn("directo", e); retry(); }
   }
-  function retry() {
+  function retry(why) {
     if (!MC) return; MC.tries++;
     if (!liveOn(getMatch(MC.mid))) { MC.status = "off"; hangup(); paint(); return; }
-    if (MC.status !== "full") MC.status = "lost";
+    if (MC.status !== "full") MC.status = why || (MC.status === "blocked" || MC.status === "noanswer" ? MC.status : "lost");
     paint(); clearTimeout(MC.retryT); MC.retryT = setTimeout(connect, Math.min(15000, 1500 * MC.tries));
   }
   function onData(ev) {
@@ -327,6 +345,7 @@
     if (t.dataset.mcTab) { MC.tab = t.dataset.mcTab; MC.el.querySelectorAll("[data-mc-tab]").forEach(b => b.setAttribute("aria-pressed", b === t)); return paint(); }
     if (t.dataset.mcClip) return watchClip(t.dataset.mcClip);
     if (t.dataset.mc === "close") return closeCenter();
+    if (t.dataset.mc === "retry") { MC.tries = 0; MC.status = "connecting"; clearTimeout(MC.retryT); paint(); return connect(); }
     if (t.dataset.mc === "fs") {
       const st = MC.el.querySelector(".mc-stage"), v = MC.el.querySelector(".mc-video");
       if (document.fullscreenElement) return document.exitFullscreen();
@@ -351,7 +370,8 @@
   /* ---------- Ficha del partido: ver en directo / retransmitir ---------- */
   if (SC()) SC().sheet((m, id) => {
     if (liveOn(m)) return `<button class="btn ball mc-cta" data-tlc-watch="${id}"><span class="livedot"></span> Ver en directo · TLC LIVE${m.live.viewers ? ` · 👁 ${m.live.viewers}` : ""}</button>`;
-    if (!result(m) && SC().plays(m) && !SC().isAdmin() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return `<button class="btn ghost mc-cta" data-tlc-cast="${id}">📡 Retransmitir el partido en directo</button>`;
+    // cualquiera de la liga puede retransmitir con su móvil (un jugador, el árbitro o alguien que mira desde fuera)
+    if (!result(m) && S && S.me && !SC().isAdmin() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return `<button class="btn ghost mc-cta" data-tlc-cast="${id}">📡 Retransmitir el partido en directo</button>`;
     return "";
   });
 

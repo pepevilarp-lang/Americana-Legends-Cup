@@ -119,9 +119,13 @@
     try {
       A.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
     } catch (e) { toast("No hay permiso para la cámara. Actívalo en los ajustes del navegador."); return; }
-    try { A.lock = await navigator.wakeLock.request("screen"); } catch (_) {}
+    keepAwake();
     useVideo(v => { v.srcObject = A.stream; });
   }
+  /* Pantalla siempre encendida mientras graba: si se bloquea, el móvil deja de atender a los que miran el directo.
+     El navegador suelta el bloqueo cada vez que la app pasa a segundo plano: se vuelve a pedir al volver. */
+  async function keepAwake() { try { if (A && !A.isFile && navigator.wakeLock && (!A.lock || A.lock.released)) A.lock = await navigator.wakeLock.request("screen"); } catch (_) {} }
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && A && A.stream) keepAwake(); });
   function startFile(f) { A.url = URL.createObjectURL(f); A.isFile = true; A.file = f; useVideo(v => { v.src = A.url; v.loop = false; }); }
   function useVideo(set) {
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.className = "ail-src"; set(v);
