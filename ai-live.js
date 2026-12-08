@@ -283,7 +283,7 @@
     }
     capture(t, p && A.rally ? [p[1] * RP.w / WW, p[2] * RP.h / WH] : null);
   }
-  const rallyInfo = rl => ({ ts: rl.ts, tl: rl.tl, at: Date.now(), bounces: rl.bounces, cov: rl.seen / (rl.last - rl.start + 1) });
+  const rallyInfo = rl => ({ ts: rl.ts, tl: rl.tl, at: Date.now(), bounces: rl.bounces, hits: rl.hits || 0, cov: rl.seen / (rl.last - rl.start + 1) });
   function endRally() {
     const rl = A.rally; resetVision();
     if (!rl || rl.last - rl.start < 15) return;
@@ -341,7 +341,7 @@
     const chg = n.cho === n.st.n && n.cho !== A.seenCho;
     if (chg) A.seenCho = n.cho;
     const ended = n.st.n > before.n, clip = ended ? makeClip(before, n.st) : null;
-    if (clip && clip.dur >= LONG_MS) showClip(clip, chg ? showChangeover : null);
+    if (clip && clip.good) showClip(clip, chg ? showChangeover : null);
     else if (chg) showChangeover();
     else if (ended) hideChangeover();
   }
@@ -354,6 +354,8 @@
     const before = A.st, changed = JSON.stringify(ai.st) !== JSON.stringify(before);
     A.rev = ai.rev; A.st = ai.st;
     if (!changed) return;                                  // solo cambió el registro, no el marcador
+    const P = A.pending;
+    if (P && P.pred && ai.st.n > before.n) send({ k: "log", entry: { t: Date.now(), how: "otro móvil", pred: { w: P.pred.w || null, k: P.pred.kind, why: P.pred.why || "", c: P.pred.conf || "" }, final: { w: (ai.st.last && ai.st.last.w) || null, k: "punto" }, ...(P.meta || {}) } });
     A.pending = null; paintProp(); paintScore(true);
     showToast("Marcador actualizado desde otro móvil");
     afterPoint(before, ai);
@@ -390,11 +392,22 @@
     const track = !!(rl && rl.cov >= 0.5 && frames.filter(f => f.p).length >= 6);       // trayectoria solo si la IA vio de verdad la bola
     const bounces = track ? rl.bounces.map(([x, y, bt]) => [x, y, frames.findIndex(f => f.t >= bt)]).filter(b => b[2] >= 0) : [];
     const head = gameWon && w ? `${setWon ? "Set" : "Juego"} para ${nm(A.m[w])}` : st.mode === "game" ? `${L.a}-${L.b}` : `TB ${L.a}-${L.b}`;
-    const clip = { id: Math.random().toString(36).slice(2, 10), n: st.n, w, a: A.m.a, b: A.m.b, at: Date.now(), dur: Math.round(frames[frames.length - 1].t - frames[0].t),
+    const dur = Math.round(frames[frames.length - 1].t - frames[0].t), why = good(before, st, dur, rl);
+    const clip = { id: Math.random().toString(36).slice(2, 10), n: st.n, w, a: A.m.a, b: A.m.b, at: Date.now(), dur, good: !!why, tag: why || "",
       score: `${head} · ${sets.map(x => `${x.a}-${x.b}`).join(" ")}`, frames, track, bounces, w0: RP.w, h0: RP.h, thumb: "" };
     thumbOf(frames[Math.floor(frames.length * 0.4)].b).then(u => { clip.thumb = u; if (A && A.bc) A.bc.addClip(clip); });
     A.clips.push(clip); while (A.clips.length > 40) A.clips.shift();
     return clip;
+  }
+  /* ¿Buen punto? (merece repetición sola, aquí y en los móviles que miran) → el rótulo de la repetición, o "" */
+  function good(before, st, dur, rl) {
+    if (!st.last || !st.last.w || st.last.df) return "";                       // dobles faltas: no
+    const pr = R.pressure(before), who = nm(A.m[st.last.w]);
+    if (pr && st.last.w === pr.w) return pr.kind === "partido" ? "Punto de partido" : pr.kind === "set" ? `Set para ${who}` : pr.kind === "break" ? `Break de ${who}` : "";
+    if (pr && pr.kind !== "juego") return `Bola de ${pr.kind} salvada`;
+    if (dur >= LONG_MS) return "Gran punto";
+    if (rl && rl.hits >= 8) return "Peloteo largo";
+    return "";
   }
   function thumbOf(blob) {
     return createImageBitmap(blob).then(bm => { const c = document.createElement("canvas"); c.width = 192; c.height = 108; c.getContext("2d").drawImage(bm, 0, 0, 192, 108); return c.toDataURL("image/jpeg", 0.6); }).catch(() => "");

@@ -123,6 +123,8 @@
     return H;
   }
 
+  /* Buen punto = merece repetición sola: lo marca el móvil que graba (largo, muchos golpes o un punto decisivo) */
+  const goodPoint = c => !!c && (c.good != null ? c.good : c.dur >= 8000);
   /* =================================================================
      REPETICIÓN (la misma en el móvil que graba y en los espectadores)
      clip: {id, n, w, a, b, score, dur, frames:[{t, b(Blob), p:[x,y]|null}], bounces:[[x,y,k]], track, best, w0, h0}
@@ -137,10 +139,11 @@
     box.hidden = false;
     box.innerHTML = `<div class="rp">
       <canvas width="${W}" height="${Hh}"></canvas>
-      <div class="rp-top"><span class="rp-k">⟲ Repetición</span>${clip.best ? `<span class="rp-best">★ Punto del partido</span>` : ""}${rp.speed < 1 ? `<span class="rp-sp">Cámara lenta</span>` : ""}</div>
+      <div class="rp-top"><span class="rp-k">TLC · Repetición</span>${clip.best ? `<span class="rp-best">★ Punto del partido</span>` : clip.tag ? `<span class="rp-best">${esc(clip.tag)}</span>` : ""}${rp.speed < 1 ? `<span class="rp-sp">Cámara lenta</span>` : ""}</div>
       <button class="rp-x" aria-label="Cerrar repetición">×</button>
       <div class="rp-lower">${winner ? `<img src="${IMG(winner)}" alt="">` : ""}<div><small>Punto ${clip.n}${clip.dur ? ` · ${Math.round(clip.dur / 1000)} s` : ""}</small><b>${winner ? "Punto para " + esc(nm(winner)) : "Jugada"}</b><span>${esc(clip.score || "")}</span></div></div>
       <div class="rp-bar"><i></i></div>
+      ${o.intro === false ? "" : `<div class="rp-intro"><div><b>TLC</b><span>Repetición</span>${clip.tag ? `<em>${esc(clip.tag)}</em>` : ""}</div></div>`}
       <div class="rp-ctl"><button data-rp="speed">${rp.speed < 1 ? "Velocidad normal" : "Cámara lenta"}</button>${clip.track ? `<button data-rp="track" aria-pressed="${rp.track}">Trayectoria</button>` : ""}<button data-rp="again">↺ Otra vez</button></div>
     </div>`;
     const g = box.querySelector("canvas").getContext("2d"), bar = box.querySelector(".rp-bar i");
@@ -148,10 +151,11 @@
     box.querySelector(".rp-ctl").onclick = e => {
       const b = e.target.closest("[data-rp]"); if (!b) return;
       const k = b.dataset.rp;
-      playClip(box, clip, { ...o, speed: k === "speed" ? (rp.speed < 1 ? 1 : 0.5) : rp.speed, track: k === "track" ? !rp.track : rp.track });
+      playClip(box, clip, { ...o, intro: false, speed: k === "speed" ? (rp.speed < 1 ? 1 : 0.5) : rp.speed, track: k === "track" ? !rp.track : rp.track });
     };
     (async () => {
       const fr = clip.frames, trail = [];
+      if (o.intro !== false) await new Promise(r => setTimeout(r, 1500));   // la entrada tapa el primer fotograma mientras se anima
       for (let k = 0; k < fr.length && !rp.stopped; k++) {
         const f = fr[k];
         if (f.b) { try { const bmp = await createImageBitmap(f.b); if (rp.stopped) break; g.drawImage(bmp, 0, 0, W, Hh); if (bmp.close) bmp.close(); } catch (_) {} }
@@ -174,10 +178,12 @@
      MATCH CENTER (espectadores)
      ================================================================= */
   let MC = null;
+  /* Sobre el vídeo solo un marcador pequeño, como en la tele: el resto va debajo y no tapa el partido */
   function overlayHTML(m) {
-    if (!SC().isLive(m) && !(m.ai && m.ai.st)) return `<div class="mc-sb"><div class="mc-r"><b>${esc(scoreText(m)) || "0-0"}</b></div></div>`;
-    const c = SC().chips(m);
-    return `<div class="mc-sb">${SC().scoreRows(m, "mc")}${c.length ? `<div class="mc-chip">${c.map(x => `<em class="${x.startsWith("Bola") ? "hot" : ""}">${esc(x)}</em>`).join("")}</div>` : ""}</div>`;
+    if (!(m.ai && m.ai.st)) return `<div class="mc-bug"><div class="mc-bug-r"><b>${esc(scoreText(m)) || "0-0"}</b></div></div>`;
+    const st = m.ai.st, L = TLCRules.label(st), sets = TLCRules.toSets(st), srv = TLCRules.server(st), short = id => esc(String(nm(id)).split(" ")[0]);
+    return `<div class="mc-bug">${["a", "b"].map(sd => `<div class="mc-bug-r" style="--c:${col(m[sd])}"><b>${short(m[sd])}</b><i class="${srv === sd && !st.done ? "on" : ""}"></i>`
+      + sets.map((x, k) => `<span class="${k === sets.length - 1 && !st.done ? "cur" : ""}">${x[sd]}</span>`).join("") + (st.done ? "" : `<em>${L[sd]}</em>`) + `</div>`).join("")}</div>`;
   }
   function openCenter(mid, tab = "live") {
     closeCenter();
@@ -215,12 +221,12 @@
     const conn = { lost: "Se ha perdido la señal. Reconectando…", full: `Directo lleno (${MAX_VIEWERS}/${MAX_VIEWERS}). Lo vuelvo a intentar en un momento.` }[MC.status] || "";
     $(".mc-conn").textContent = conn; $(".mc-conn").hidden = !on || !conn;
     const body = { live: liveTab, stats: () => (window.TLCStats ? TLCStats.html(m, m.ai) : ""), replays: replaysTab, info: infoTab }[MC.tab];
-    put(".mc-body", `${MC.tab}|${rev}|${MC.order.length}|${on}|${done}`, () => body(m));
+    put(".mc-body", `${MC.tab}|${rev}|${MC.order.length}|${on}|${done}|${MC.v || 0}`, () => body(m));
     if (on && MC.status === "off") connect();
   }
   function liveTab(m) {
-    const has = m.ai && m.ai.st, last = has ? SC().lastText(m) : "", recent = MC.order.slice(-3).reverse().map(id => MC.clips[id]).filter(Boolean);
-    return `<div class="mc-big">${has ? `<div class="mc-sb">${SC().scoreRows(m, "mc")}</div>` : overlayHTML(m)}</div>${last ? `<p class="mc-last">${last}</p>` : ""}
+    const has = m.ai && m.ai.st, recent = MC.order.slice(-3).reverse().map(id => MC.clips[id]).filter(Boolean);
+    return `<div class="mc-big">${has ? `<div class="lv mc-lv" data-mid="${m.id}">${SC().panelHTML(m, { lean: true })}</div>` : overlayHTML(m)}</div>
       ${recent.length ? `<h4 class="mc-h">Últimas jugadas</h4><div class="mc-clips">${recent.map(clipCard).join("")}</div>` : ""}
       ${has && window.TLCStats ? `<h4 class="mc-h">Así va</h4>${TLCStats.momentum(m, m.ai) || `<p class="vz-empty">El gráfico aparece con los primeros puntos.</p>`}` : ""}`;
   }
@@ -287,7 +293,7 @@
     if (typeof ev.data === "string") {
       let j; try { j = JSON.parse(ev.data); } catch (_) { return; }
       if (j.type === "index") j.clips.forEach(addClip);
-      if (j.type === "clip") { addClip(j.clip); if (j.clip.dur >= 8000 && MC.tab === "live") watchClip(j.clip.id); }
+      if (j.type === "clip") { addClip(j.clip); if (goodPoint(j.clip) && MC.tab === "live") watchClip(j.clip.id); }
       return;
     }
     const u = new Uint8Array(ev.data), hl = (u[0] << 8) | u[1], head = JSON.parse(new TextDecoder().decode(u.slice(2, 2 + hl)));
@@ -354,5 +360,5 @@
   }
   window.addEventListener("hashchange", fromHash); fromHash();
 
-  window.TLCLive = { host, playClip, nowHTML, openCenter, closeCenter, liveOn, MAX_VIEWERS };
+  window.TLCLive = { host, playClip, nowHTML, openCenter, closeCenter, liveOn, goodPoint, MAX_VIEWERS, refresh: () => { if (MC) { MC.v = (MC.v || 0) + 1; paint(); } } };
 })();
