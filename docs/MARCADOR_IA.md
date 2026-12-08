@@ -87,6 +87,10 @@ Lectura honesta:
 - **El juez sigue devolviendo casi siempre confianza baja o media → pregunta.** Es lo correcto.
 - El servicio de visión en Python mantiene su detector: probé los mismos filtros y perdía golpes reales, así que no se cambió.
 
+### Mando del jugador (8 dic. 2026)
+
+Si juegan Pepe y Edu y el móvil de Pepe graba (arriba, fijo), el móvil de Edu detecta que está jugando ese partido en directo y le abre el **Mando** (una vez por partido; luego, botón «Estás jugando · Mando»): marcador grande, punto a punto (punto, falta, doble falta, ace, let, deshacer, «¿cómo acabó?») y **Corregir marcador** (sets acabados, juegos, puntos 0/15/30/40/AD o números en el tie-break, quién saca y quién está en el lado del móvil que graba). `R.edit()` valida el marcador («Con 6-2 el set ya habría acabado») y conserva las estadísticas; la corrección se puede deshacer. Si mientras corriges otro móvil apunta un punto, no se pisa: avisa para revisar.
+
 ### Lo que se oye (8 dic. 2026) · `ai-audio.js`
 
 Todo dentro del móvil: el audio no se graba ni se envía.

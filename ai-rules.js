@@ -143,5 +143,37 @@
     }
     return r;
   }
-  return { create, point, fault, letServe, server, label, toSets, pressure, summary, O };
+  /* Corregir el marcador a mano (desde el móvil de un jugador): sets ya jugados, juegos del set, puntos del juego,
+     quién saca y quién está en el lado de la cámara. Las estadísticas y el número de puntos se conservan.
+     to: { sets: [{a,b}], cur: {a,b}, game: {a,b} (0–3 = 0/15/30/40, 4 = ventaja; en tie-break, números), server, near }
+     Lanza un Error con un mensaje claro si el marcador no es posible. */
+  function edit(prev, to) {
+    const st = clone(prev), sets = (to.sets || []).map(x => ({ a: +x.a, b: +x.b }));
+    const okSet = x => { const hi = Math.max(x.a, x.b), lo = Math.min(x.a, x.b); return (hi === 6 && lo <= 4) || (hi === 7 && (lo === 5 || lo === 6)); };
+    if (sets.length > 2) throw new Error("Como mucho 2 sets acabados");
+    for (const x of sets) if (!okSet(x)) throw new Error(`El set ${x.a}-${x.b} no es posible`);
+    const won = sets.reduce((w, x) => (w[x.a > x.b ? "a" : "b"]++, w), { a: 0, b: 0 });
+    if (won.a === 2 || won.b === 2) throw new Error("Con 2 sets ganados el partido ya ha terminado: usa «Resultado final»");
+    const stb = won.a === 1 && won.b === 1, cur = stb ? { a: 0, b: 0 } : { a: +to.cur.a, b: +to.cur.b }, game = { a: +to.game.a, b: +to.game.b };
+    if (!stb) {
+      const hi = Math.max(cur.a, cur.b), lo = Math.min(cur.a, cur.b);
+      if (hi > 6 || (hi === 6 && lo < 5)) throw new Error(`Con ${cur.a}-${cur.b} el set ya habría acabado`);
+    }
+    const mode = stb ? "stb" : cur.a === 6 && cur.b === 6 ? "tb" : "game";
+    if (mode === "game") {
+      if (game.a > 4 || game.b > 4 || game.a < 0 || game.b < 0) throw new Error("Puntos del juego no válidos");
+      if ((game.a === 4 && game.b !== 3) || (game.b === 4 && game.a !== 3)) throw new Error("Solo hay ventaja con el otro en 40");
+    } else {
+      const target = mode === "stb" ? 10 : 7, hi = Math.max(game.a, game.b), lo = Math.min(game.a, game.b);
+      if (game.a < 0 || game.b < 0 || (hi >= target && hi - lo >= 2)) throw new Error(`Con ${game.a}-${game.b} el ${mode === "stb" ? "super tie-break" : "tie-break"} ya habría acabado`);
+    }
+    if (!["a", "b"].includes(to.server) || !["a", "b"].includes(to.near)) throw new Error("Falta quién saca o quién está en el lado de la cámara");
+    Object.assign(st, { sets, cur, game, mode, serveN: 1, near: to.near, done: false, winner: null, tbFirst: null, server: to.server, last: { edit: true }, e: (prev.e || 0) + 1 });
+    if (mode !== "game") {                                   // en el tie-break, quién empezó a sacar se deduce de quién saca ahora
+      st.tbFirst = "a"; if (tbServer(st) !== to.server) st.tbFirst = "b";
+    }
+    return st;
+  }
+
+  return { create, point, fault, letServe, edit, server, label, toSets, pressure, summary, O };
 });

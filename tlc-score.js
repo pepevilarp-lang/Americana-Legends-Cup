@@ -19,11 +19,11 @@
   const R = root.TLCRules || (typeof require === "function" ? require("./ai-rules.js") : null);
   const MAX_PREV = 15, MAX_LOG = 300;
 
-  /* cmd: {k:"init", st} | {k:"pt", w, how, ace} | {k:"fault"} | {k:"let"} | {k:"undo"} | {k:"log"}; cmd.entry = registro opcional.
+  /* cmd: {k:"init", st} | {k:"pt", w, how, ace} | {k:"fault"} | {k:"let"} | {k:"edit", to} | {k:"undo"} | {k:"log"}; cmd.entry = registro opcional.
      cmd.base = huella del marcador que veía quien lo apunta (fp). Si al guardar el marcador ya es otro, alguien se adelantó
      (los dos jugadores apuntando el mismo punto, o dos «Deshacer»): no se aplica dos veces → { stale: true, ai }.
      Devuelve el nuevo m.ai, o null si no hay nada que hacer (deshacer sin historial, partido acabado). */
-  const fp = st => (st ? `${st.n}.${st.serveN}.${(st.sets || []).length}` : "");
+  const fp = st => (st ? `${st.n}.${st.serveN}.${(st.sets || []).length}.${st.e || 0}` : "");
   function step(ai, cmd, by) {
     if (cmd.base != null && cmd.k !== "log" && cmd.k !== "init" && fp(ai.st) !== cmd.base) return { stale: true, ai };
     const n = { ...ai, prev: [...(ai.prev || [])], log: [...(ai.log || [])], pts: [...(ai.pts || [])] }, before = ai.st;
@@ -37,8 +37,9 @@
     } else if (cmd.k !== "log") {
       if (!before || before.done) return null;
       n.prev.push(JSON.stringify(before)); if (n.prev.length > MAX_PREV) n.prev.shift();
-      n.st = cmd.k === "fault" ? R.fault(before) : cmd.k === "let" ? R.letServe(before) : R.point(before, cmd.w, { how: cmd.how || "", ace: !!cmd.ace });
-      if (n.st.near !== before.near && !n.st.done) n.cho = n.st.n;                       // cambio de lado
+      if (cmd.k === "edit") { try { n.st = R.edit(before, cmd.to); } catch (_) { return null; } n.cho = null; }
+      else n.st = cmd.k === "fault" ? R.fault(before) : cmd.k === "let" ? R.letServe(before) : R.point(before, cmd.w, { how: cmd.how || "", ace: !!cmd.ace });
+      if (cmd.k !== "edit" && n.st.near !== before.near && !n.st.done) n.cho = n.st.n;   // cambio de lado
       if (n.st.n > before.n) n.pts.push(n.st.last.w + before.sets.length + R.server(before));
     }
     if (cmd.entry) { n.log.push({ ...cmd.entry, n: n.st.n, by: by || "" }); if (n.log.length > MAX_LOG) n.log = n.log.slice(-MAX_LOG); }
@@ -161,12 +162,125 @@
     let d = null, cur = st;
     for (const c of cmds) { if (c.k !== "log") c.base = fp(cur); d = await commit(mid, c); if (!d || d.stale) break; cur = d.ai.st; }
     box.classList.remove("busy");
-    if (d && d.stale) { box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); return toast(k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil acaba de apuntar ese punto: revisa el marcador"); }
+    if (d && d.stale) { box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); if (RM) paintRemote(true); return toast(k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil acaba de apuntar ese punto: revisa el marcador"); }
     if (!d) return toast(k === "undo" ? "No hay nada que deshacer" : "No se pudo apuntar. Revisa la conexión.");
     if (navigator.vibrate) navigator.vibrate(12);
     mine = k === "pt" ? { mid, n: d.ai.st.n, at: Date.now() } : k === "how" ? null : mine;
     if (k === "how") toast("Apuntado, gracias");
-    box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh();
+    box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); if (RM) paintRemote(true);
+  });
+
+  /* ---------------- Mando del jugador ----------------
+     Si eres uno de los dos jugadores y el partido se lleva desde otro móvil (el que graba, p. ej. el de Pepe arriba),
+     tu móvil te abre el mando: marcador grande, apuntar punto a punto y «Corregir marcador» (sets, juegos, puntos,
+     quién saca y quién está en el lado del móvil que graba). Se abre solo una vez por partido; luego, con el botón de abajo. */
+  let RM = null;
+  const PTS = ["0", "15", "30", "40", "AD"];
+  function myLive() {
+    if (typeof S === "undefined" || !S.me || typeof Store === "undefined" || !Store.matches) return null;
+    for (const [id, m0] of Object.entries(Store.matches)) {
+      if (!isLive(m0)) continue;
+      const m = getMatch(id);                                                      // los jugadores salen del calendario
+      if (!m || (m.a !== S.me && m.b !== S.me)) continue;
+      if (m0.live && m0.live.on && m0.live.host === S.me) continue;              // este móvil es el que graba
+      if (Date.now() - (m0.ai.at || 0) > 3 * 3600 * 1000) continue;              // un directo olvidado de hace horas
+      return id;
+    }
+    return null;
+  }
+  function openRemote(mid) {
+    closeRemote();
+    const el = document.createElement("div"); el.id = "tlc-remote"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", "Mando del partido");
+    document.body.appendChild(el); document.body.classList.add("rm-on");
+    RM = { mid, el, key: "", draft: null };
+    el.innerHTML = `<div class="rm"><header class="rm-top"><button class="rm-x" data-rm="close" aria-label="Cerrar">‹</button>
+      <div class="rm-t"><b>Mando del partido</b><span><span class="livedot"></span> Tú juegas · lo que apuntes lo ven todos al momento</span></div></header>
+      <div class="lv rm-lv" data-mid="${mid}"></div><div class="rm-acts"></div><div class="rm-ed" hidden></div></div>`;
+    paintRemote(); RM.t = setInterval(paintRemote, 700);
+    try { sessionStorage.setItem("tlc_rm_" + mid, "1"); } catch (_) {}
+  }
+  function closeRemote() { if (!RM) return; clearInterval(RM.t); RM.el.remove(); document.body.classList.remove("rm-on"); RM = null; pill(); }
+  function paintRemote(force) {
+    if (!RM) return;
+    const m = getMatch(RM.mid);
+    if (!isLive(m)) { closeRemote(); return toast(m && m.ai && m.ai.st && m.ai.st.done ? "Partido terminado" : "El partido ya no está en directo"); }
+    const key = `${m.ai.rev}|${canScore(m)}`;
+    if (force || key !== RM.key) {
+      RM.key = key; RM.el.querySelector(".rm-lv").innerHTML = panelHTML(m, { lean: true });
+      const watch = window.TLCLive && TLCLive.liveOn && TLCLive.liveOn(m);
+      RM.el.querySelector(".rm-acts").innerHTML = `<button data-rm="edit">✏️ Corregir marcador</button>${watch ? `<button data-rm="watch">📺 Ver el directo</button>` : ""}`;
+      if (RM.draft && RM.draft.base !== fp(m.ai.st)) { RM.draft = null; paintEdit(); toast("Otro móvil cambió el marcador: vuelve a corregir si hace falta"); }
+    }
+  }
+  /* --- Corregir marcador --- */
+  function startEdit() {
+    const m = getMatch(RM.mid), st = m.ai.st;
+    RM.draft = { base: fp(st), sets: st.sets.filter(x => !x.st).map(x => ({ a: x.a, b: x.b })), cur: { ...st.cur }, game: { ...st.game }, server: R.server(st), near: st.near };
+    paintEdit();
+    const box = RM.el.querySelector(".rm-ed"); if (box && box.scrollIntoView) box.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  function draftMode(d) { const w = d.sets.reduce((o, x) => (o[x.a > x.b ? "a" : "b"]++, o), { a: 0, b: 0 }); return w.a === 1 && w.b === 1 ? "stb" : d.cur.a === 6 && d.cur.b === 6 ? "tb" : "game"; }
+  function paintEdit(err = "") {
+    const box = RM && RM.el.querySelector(".rm-ed"); if (!box) return;
+    const d = RM.draft; box.hidden = !d; if (!d) { box.innerHTML = ""; return; }
+    const m = getMatch(RM.mid), N = sd => esc(String(nm(m[sd])).split(" ")[0]), mode = draftMode(d);
+    const step = (path, v, max) => `<span class="rm-st"><button data-ed="dec" data-p="${path}" ${v <= 0 ? "disabled" : ""}>−</button><b>${v}</b><button data-ed="inc" data-p="${path}" data-max="${max}" ${v >= max ? "disabled" : ""}>+</button></span>`;
+    const pair = (lbl, o, base, max) => `<div class="rm-row"><span class="rm-l">${lbl}</span>${["a", "b"].map(sd => `<div class="rm-c"><small>${N(sd)}</small>${step(`${base}.${sd}`, o[sd], max)}</div>`).join("")}</div>`;
+    const who = (k, lbl) => `<div class="rm-row"><span class="rm-l">${lbl}</span>${["a", "b"].map(sd => `<button class="rm-who" data-ed="${k}" data-sd="${sd}" aria-pressed="${d[k] === sd}" style="--c:${col(m[sd])}">${N(sd)}</button>`).join("")}</div>`;
+    const pts = mode === "game"
+      ? `<div class="rm-row"><span class="rm-l">Puntos</span>${["a", "b"].map(sd => `<div class="rm-c"><small>${N(sd)}</small><div class="rm-seg">${PTS.map((p, k) => `<button data-ed="pt" data-sd="${sd}" data-v="${k}" aria-pressed="${d.game[sd] === k}">${p}</button>`).join("")}</div></div>`).join("")}</div>`
+      : pair(mode === "stb" ? "Super tie-break" : "Tie-break", d.game, "game", 30);
+    box.innerHTML = `<h4>Corregir marcador</h4>
+      ${d.sets.map((x, k) => pair(`Set ${k + 1} (acabado)`, x, `sets.${k}`, 7) + `<button class="rm-del" data-ed="delset" data-k="${k}">Quitar set ${k + 1}</button>`).join("")}
+      ${d.sets.length < 2 ? `<button class="rm-add" data-ed="addset">+ Añadir un set acabado</button>` : ""}
+      ${mode === "stb" ? "" : pair(`Juegos del set ${d.sets.length + 1}`, d.cur, "cur", 7)}
+      ${pts}${who("server", "Saca")}${who("near", "Lado del móvil que graba")}
+      ${err ? `<p class="rm-err">${esc(err)}</p>` : ""}
+      <div class="rm-btns"><button data-ed="cancel">Cancelar</button><button class="rm-ok" data-ed="save">Guardar</button></div>`;
+  }
+  async function editAct(b) {
+    const d = RM.draft, k = b.dataset.ed;
+    if (k === "cancel") { RM.draft = null; return paintEdit(); }
+    if (k === "inc" || k === "dec") {
+      const [o, x, y] = b.dataset.p.split("."), obj = o === "sets" ? d.sets[+x] : d[o], key = o === "sets" ? y : x;
+      obj[key] = Math.max(0, Math.min(+(b.dataset.max || 99), obj[key] + (k === "inc" ? 1 : -1)));
+      if (draftMode(d) === "game") ["a", "b"].forEach(sd => (d.game[sd] = Math.min(d.game[sd], 4)));
+      return paintEdit();
+    }
+    if (k === "pt") { d.game[b.dataset.sd] = +b.dataset.v; const o = R.O(b.dataset.sd); if (+b.dataset.v === 4) d.game[o] = 3; else if (d.game[o] === 4) d.game[o] = 3; return paintEdit(); }
+    if (k === "server" || k === "near") { d[k] = b.dataset.sd; return paintEdit(); }
+    if (k === "addset") { d.sets.push({ a: 6, b: 4 }); return paintEdit(); }
+    if (k === "delset") { d.sets.splice(+b.dataset.k, 1); return paintEdit(); }
+    if (k === "save") {
+      const m = getMatch(RM.mid), to = { sets: d.sets, cur: draftMode(d) === "stb" ? { a: 0, b: 0 } : d.cur, game: d.game, server: d.server, near: d.near };
+      try { R.edit(m.ai.st, to); } catch (e) { return paintEdit(e.message); }
+      b.disabled = true;
+      const r = await commit(RM.mid, { k: "edit", base: d.base, to, entry: { t: Date.now(), how: "corregido", from: "mando", final: { k: "edit" } } });
+      if (!RM) return;
+      if (r && r.stale) { RM.draft = null; paintEdit(); paintRemote(true); return toast("Mientras corregías, otro móvil apuntó un punto. Revisa el marcador."); }
+      if (!r) { b.disabled = false; return paintEdit("No se pudo guardar. Revisa la conexión."); }
+      RM.draft = null; paintEdit(); paintRemote(true); toast("Marcador corregido");
+    }
+  }
+  /* Botón flotante y apertura automática (una vez por partido) */
+  function pill() {
+    let p = document.getElementById("tlc-rm-pill");
+    const mid = !RM && !document.getElementById("ai-live") && !document.getElementById("tlc-mc") ? myLive() : null;
+    if (!mid) { if (p) p.remove(); return; }
+    if (!p) { p = document.createElement("button"); p.id = "tlc-rm-pill"; document.body.appendChild(p); }
+    p.dataset.rmOpen = mid; p.innerHTML = `<span class="livedot"></span> Estás jugando · <b>Mando</b>`;
+    let seen = false; try { seen = !!sessionStorage.getItem("tlc_rm_" + mid); } catch (_) {}
+    if (!seen && !document.body.classList.contains("mo")) openRemote(mid);
+  }
+  setInterval(pill, 3000); setTimeout(pill, 1500);
+  document.addEventListener("click", e => {
+    const t = e.target.closest && e.target.closest("[data-rm],[data-rm-open],[data-ed]"); if (!t) return;
+    if (t.dataset.rmOpen) return openRemote(t.dataset.rmOpen);
+    if (!RM) return;
+    if (t.dataset.ed) return editAct(t);
+    if (t.dataset.rm === "close") return closeRemote();
+    if (t.dataset.rm === "edit") return RM.draft ? (RM.draft = null, paintEdit()) : startEdit();
+    if (t.dataset.rm === "watch") { const mid = RM.mid; closeRemote(); return window.TLCLive && TLCLive.openCenter(mid); }
   });
 
   /* ---------------- Un solo punto de enganche con la ficha del partido ----------------
@@ -194,5 +308,5 @@
 
   /* Repeticiones: APAGADAS en la primera versión. Un solo interruptor para el móvil que graba (ai-live.js) y los que miran (tlc-live.js). */
   const REPLAYS = false;
-  window.TLCScore = { ...core, REPLAYS, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, panelHTML, sheet: fn => hooks.push(fn) };
+  window.TLCScore = { ...core, REPLAYS, patch, commit, isAdmin, plays, canScore, scoreRows, chips, lastText, panelHTML, openRemote, sheet: fn => hooks.push(fn) };
 })(typeof self !== "undefined" ? self : this);
