@@ -83,7 +83,14 @@
     let stale = null;
     const d = await patch(mid, cur => {
       stale = null;                                        // la transacción puede repetirse: se decide con el último doc leído
-      if (cmd.k === "init") return isLive(cur) ? cur : docOf(cur, step({ rev: (cur.ai && cur.ai.rev) || 0 }, cmd, by), mid);
+      // NUNCA se escribe encima de un partido con resultado guardado (formulario «Meter resultado final» o WO)
+      if (cur.status === "done" || cur.status === "wo") { stale = { stale: true, done: true, ai: null }; return null; }
+      if (cmd.k === "init") {
+        if (isLive(cur)) return cur;
+        // ni encima de un partido que se está llevando con el marcador clásico (ya tiene juegos apuntados)
+        if (cur.sets && cur.sets.length) { stale = { stale: true, classic: true, ai: null }; return null; }
+        return docOf(cur, step({ rev: (cur.ai && cur.ai.rev) || 0 }, cmd, by), mid);
+      }
       if (!cur.ai || !cur.ai.st) return null;
       const n = step(cur.ai, cmd, by);
       if (n && n.stale) { stale = n; return null; }
@@ -105,7 +112,7 @@
   /* Empezar a llevar un partido que nadie ha empezado (sin cámara): marcador a 0-0 y tú de árbitro */
   async function startAsRef(mid, first) {
     const d = await commit(mid, { k: "init", st: R.create({ first, near: first }) });
-    if (!d || d.stale) return null;
+    if (!d || d.stale) return d;
     return claimRef(mid);
   }
 
@@ -174,7 +181,7 @@
     let d = null, cur = st;
     for (const c of cmds) { if (c.k !== "log") c.base = fp(cur); d = await commit(mid, c); if (!d || d.stale) break; cur = d.ai.st; }
     box.classList.remove("busy");
-    if (d && d.stale) { box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); if (RM) paintRemote(true); return toast(k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil acaba de apuntar ese punto: revisa el marcador"); }
+    if (d && d.stale) { box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); if (RM) paintRemote(true); return toast(d.done ? "Este partido ya tiene el resultado guardado: no se toca" : k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil acaba de apuntar ese punto: revisa el marcador"); }
     if (!d) return toast(k === "undo" ? "No hay nada que deshacer" : "No se pudo apuntar. Revisa la conexión.");
     if (navigator.vibrate) navigator.vibrate(12);
     mine = k === "pt" ? { mid, n: d.ai.st.n, at: Date.now() } : k === "how" ? null : mine;
@@ -224,7 +231,7 @@
     }
     RM.setup = false;
     if (isLive(m) && !canScore(m)) { closeRemote(); return toast(m.ref && m.ref.id ? `${refName(m)} lleva ahora el marcador` : "Ya no puedes llevar este marcador"); }
-    if (!isLive(m)) { closeRemote(); return toast(m && m.ai && m.ai.st && m.ai.st.done ? "Partido terminado" : "El partido ya no está en directo"); }
+    if (!isLive(m) && !RM.setup) { closeRemote(); return toast(m && (m.status === "done" || (m.ai && m.ai.st && m.ai.st.done)) ? "Partido terminado" : "El partido ya no está en directo"); }
     const key = `${m.ai.rev}|${canScore(m)}`;
     if (force || key !== RM.key) {
       RM.key = key; RM.el.querySelector(".rm-lv").innerHTML = panelHTML(m, { lean: true });
@@ -288,7 +295,7 @@
   function refBar(m, id) {
     if (!me() || (typeof result === "function" && result(m)) || (m.ai && m.ai.st && m.ai.st.done)) return "";
     const ref = refName(m);
-    if (!isLive(m)) return `<button class="btn ghost mc-cta" data-ref-start="${id}">🧑‍⚖️ Llevar el marcador (árbitro)</button>`;
+    if (!isLive(m)) return m.status === "live" || (m.sets && m.sets.length) ? "" : `<button class="btn ghost mc-cta" data-ref-start="${id}">🧑‍⚖️ Llevar el marcador (árbitro)</button>`;   // ya se lleva con el marcador clásico: no se ofrece
     if (isRef(m)) return `<button class="btn ghost mc-cta" data-rm-open="${id}">🧑‍⚖️ Eres el árbitro · abrir el mando</button>`;
     if (plays(m) || isAdmin()) return ref ? `<p class="rf-line">🧑‍⚖️ Árbitro: <b>${esc(ref)}</b></p>` : "";
     return `${ref ? `<p class="rf-line">🧑‍⚖️ Árbitro: <b>${esc(ref)}</b></p>` : ""}<button class="btn ghost mc-cta" data-ref-claim="${id}">🧑‍⚖️ ${ref ? "Relevar al árbitro" : "Hacerme árbitro"}</button>`;
@@ -314,7 +321,9 @@
       return claimRef(mid).then(d => { if (!d) return toast("No se pudo. Revisa la conexión."); if (typeof closeModal === "function") closeModal(); toast("Ahora llevas tú el marcador"); openRemote(mid); });
     }
     if (!RM) return;
-    if (t.dataset.rs) { t.disabled = true; return startAsRef(RM.mid, t.dataset.rs).then(d => { if (!d) { t.disabled = false; return toast("No se pudo empezar. Revisa la conexión."); } RM.key = ""; paintRemote(true); }); }
+    if (t.dataset.rs) { t.disabled = true; return startAsRef(RM.mid, t.dataset.rs).then(d => {
+      if (d && d.stale) { closeRemote(); return toast(d.done ? "Este partido ya tiene el resultado guardado" : "Este partido ya se está llevando con «Llevar el marcador»: sigue desde ahí"); }
+      if (!d) { t.disabled = false; return toast("No se pudo empezar. Revisa la conexión."); } RM.key = ""; paintRemote(true); }); }
     if (t.dataset.rm === "unref") return dropRef(RM.mid).then(() => { toast("Ya no eres el árbitro"); closeRemote(); });
     if (t.dataset.ed) return editAct(t);
     if (t.dataset.rm === "close") return closeRemote();
