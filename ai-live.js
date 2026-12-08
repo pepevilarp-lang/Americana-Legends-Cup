@@ -316,6 +316,7 @@
     A.busy++;
     return SC.commit(A.mid, cmd).then(d => {
       if (!A) return d; A.busy--;
+      if (d && d.stale && !(d.ai && d.ai.st)) { A.pending = null; paintProp(); toast(d.done ? "Este partido ya tiene el resultado guardado: el marcador no lo toca" : "Este partido ya se está llevando con «Llevar el marcador»"); return null; }
       if (d && d.stale) { A.rev = d.ai.rev || A.rev; A.st = d.ai.st; A.pending = null; paintProp(); paintScore(true); toast(cmd.k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil se adelantó: queda su marcador"); }
       else if (d && d.ai) { A.rev = Math.max(A.rev, d.ai.rev || 0); A.st = d.ai.st; paintScore(); if (A.st.done && A.step === "live") finish(); }
       else if (cmd.k !== "log" && cmd.k !== "init") { const cur = (Store.matches[A.mid] || {}).ai; if (cur && cur.st) { A.st = cur.st; A.rev = cur.rev || 0; paintScore(); } toast("No se pudo guardar el punto. Revisa la conexión."); }

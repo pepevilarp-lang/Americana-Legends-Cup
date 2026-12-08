@@ -153,7 +153,7 @@
     if (sets.length > 2) throw new Error("Como mucho 2 sets acabados");
     for (const x of sets) if (!okSet(x)) throw new Error(`El set ${x.a}-${x.b} no es posible`);
     const won = sets.reduce((w, x) => (w[x.a > x.b ? "a" : "b"]++, w), { a: 0, b: 0 });
-    if (won.a === 2 || won.b === 2) throw new Error("Con 2 sets ganados el partido ya ha terminado: usa «Resultado final»");
+    if (won.a === 2 || won.b === 2) throw new Error("Con 2 sets ganados el partido ya ha terminado: usa «Meter resultado final» en la ficha del partido");
     const stb = won.a === 1 && won.b === 1, cur = stb ? { a: 0, b: 0 } : { a: +to.cur.a, b: +to.cur.b }, game = { a: +to.game.a, b: +to.game.b };
     if (!stb) {
       const hi = Math.max(cur.a, cur.b), lo = Math.min(cur.a, cur.b);
