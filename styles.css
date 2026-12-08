@@ -1600,7 +1600,7 @@ body.ai-on{overflow:hidden}
 .ail-sbx em.hot{background:#FF4D4D}
 .ail-prop{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);width:min(520px,94%);background:rgba(5,11,31,.92);border:1px solid rgba(227,255,59,.5);border-radius:18px;padding:12px 14px;box-shadow:0 16px 40px rgba(0,0,0,.5);animation:tlin .3s ease both}
 .ail-prop small{display:block;color:var(--ice);font-size:12.5px}.ail-prop b{display:block;font-size:18px;margin:2px 0 8px}
-.ail-status{font:700 12.5px "Inter Tight",system-ui,sans-serif}.ail-status .on{color:#5BFF7A}.ail-status .dim{opacity:.7}.ail-status .off{color:#FFB020}.ail-status .wait{color:var(--ball)}
+.ail-status{font:700 12.5px "Inter Tight",system-ui,sans-serif}.ail-status .on{color:#5BFF7A}.ail-status .dim{opacity:.7}.ail-status .off{color:#FFB020}.ail-status .wait{color:var(--ball)}.ail-status .mic{margin-left:8px;opacity:.85;font-weight:600}
 .ail-toast{position:fixed;left:50%;top:14px;transform:translate(-50%,-120%);background:#0B2A6B;border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px;font:700 14px "Inter Tight",system-ui,sans-serif;transition:transform .35s cubic-bezier(.2,.9,.3,1.2);z-index:2}
 .ail-toast.on{transform:translate(-50%,0)}.ail-toast button{border:0;background:var(--ball);color:#06173F;border-radius:999px;padding:6px 12px;font-weight:800}
 .ail-st{width:100%;border-collapse:collapse;margin:8px 0 12px;font-size:14px}.ail-st td,.ail-st th{padding:6px;text-align:center;border-bottom:1px solid rgba(255,255,255,.1)}.ail-st td:nth-child(2){color:var(--ice);font-size:12.5px}

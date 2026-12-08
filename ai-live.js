@@ -7,6 +7,10 @@
           4. partido: botones de punto siempre a mano; la IA sigue la bola y
              propone cada punto (ALTA → se apunta sola, con Deshacer · MEDIA →
              pide confirmar · BAJA → pregunta)
+   Oído (ai-audio.js, solo con IA): golpes por sonido (el punto sigue vivo aunque
+   se pierda la bola) y lo que cantan los jugadores («quince–treinta», «fuera»,
+   «segunda»…), reconocido dentro del móvil. Si vuelve a sacar desde el mismo
+   lado, el primer saque fue falta.
    Repeticiones: se guardan los últimos 16 s y se hace un clip por punto.
    El vídeo no sale del móvil salvo hacia los espectadores de TLC LIVE.
    Módulos: ai-rules.js (reglas) · ai-vision.js (visión) · tlc-score.js
@@ -15,7 +19,7 @@
 (function () {
   "use strict";
   if (!window.TLCVision || !window.TLCRules || !window.TLCScore) return;
-  const V = TLCVision, R = TLCRules, SC = TLCScore;
+  const V = TLCVision, R = TLCRules, SC = TLCScore, AU = window.TLCAudio || null;
   const WW = 640, WH = 360, LOST_MS = 3500, LONG_MS = 8000, AUTO_CONF = "alta";   // LOST_MS: sin bola tanto tiempo = fin del punto (a media bola se pierde a menudo 1–2 s)
   const RP = { w: 426, h: 240, keep: 16000, every: 80, clipMax: 12000 };   // repeticiones: tamaño, ms guardados, ms entre imágenes, duración máxima
   const DEBUG = /[?&#]aidebug/.test(location.href);                       // trazos internos de la IA, solo para desarrollo
@@ -43,6 +47,8 @@
     if (A.rp) A.rp.close(true);
     if (A.bc) A.bc.stop();
     if (A.stream) A.stream.getTracks().forEach(t => t.stop());
+    if (A.audio) A.audio.stop();
+    if (A.mic) A.mic.getTracks().forEach(t => t.stop());
     if (A.lock) A.lock.release().catch(() => {});
     if (A.url) URL.revokeObjectURL(A.url);
     if (A.video) A.video.remove();
@@ -114,7 +120,7 @@
     try { A.lock = await navigator.wakeLock.request("screen"); } catch (_) {}
     useVideo(v => { v.srcObject = A.stream; });
   }
-  function startFile(f) { A.url = URL.createObjectURL(f); A.isFile = true; useVideo(v => { v.src = A.url; v.loop = false; }); }
+  function startFile(f) { A.url = URL.createObjectURL(f); A.isFile = true; A.file = f; useVideo(v => { v.src = A.url; v.loop = false; }); }
   function useVideo(set) {
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.className = "ail-src"; set(v);
     document.body.appendChild(v);                         // en iPhone el vídeo tiene que estar en la página para decodificarse
@@ -171,7 +177,65 @@
     A.syncT = setInterval(pullRemote, 800);
     startBroadcast();
     if (A.isFile) { A.video.currentTime = 0; A.video.play().catch(() => {}); }
+    if (A.iaOn) startAudio();
     loop();
+  }
+
+  /* ---------- Oído: golpes y lo que se canta ---------- */
+  async function startAudio() {
+    if (!AU || !AU.listen || A.audio) return;
+    const words = sd => String(nm(A.m[sd]) || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(w => w.length > 2);
+    let src;
+    A.hitQ = []; A.cueQ = []; A.lastHit = -1e9;
+    try {
+      if (A.isFile) { const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); src = await ac.decodeAudioData(await A.file.arrayBuffer()); ac.close(); }
+      else src = A.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (_) { A.voice = A.isFile ? "el vídeo no tiene sonido" : "sin micrófono"; paintStatus(); return; }
+    if (!A) return;
+    A.audio = await AU.listen(src, { now, names: { a: words("a"), b: words("b") },
+      onHit: h => A && A.hitQ.push(h.t),
+      onCall: c => { if (A) { A.cueQ.push(c); A.cueQ.sort((p, q) => p.t - q.t); } },
+      onStatus: v => { if (A) { A.voice = v; paintStatus(); } } });
+  }
+  /* Lo oído se usa cuando «llega» su momento (en un vídeo de prueba se analiza todo el audio al principio) */
+  function hear(t) {
+    if (!A.hitQ) return;
+    while (A.hitQ.length && A.hitQ[0] <= t) { A.lastHit = A.hitQ.shift(); if (A.rally) A.rally.hits = (A.rally.hits || 0) + 1; }
+    while (A.cueQ.length && A.cueQ[0].t <= t) onCue(A.cueQ.shift());
+  }
+  function onCue(c) {
+    A.heard = c.text; A.heardT = now(); paintStatus();
+    if (A.st.done) return;
+    (A.cues = A.cues || []).push(c); if (A.cues.length > 12) A.cues.shift();
+    const P = A.pending;
+    if (P && P.base) {                                     // hay un punto pendiente: lo oído puede decidirlo
+      P.cues.push(c); P.pred = AU.combine(P.base, P.cues, { before: A.st, hitter: P.hitter, sameHalf: P.sameHalf });
+      return decide();
+    }
+    if (P || A.rally) return;                              // en pleno punto: se usará al cerrarlo
+    if (AU.sameAsNow(A.st, c)) return;                     // repiten el marcador que ya está
+    const pred = AU.combine({}, [c], { before: A.st });
+    if (pred.w || pred.kind === "falta") { A.pending = { base: {}, cues: [c], pred, meta: { from: "voz" } }; return decide(); }
+    if (AU.isScore(c) && A.lastPt && AU.whoByCall(A.lastPt.before, c) === R.O(A.lastPt.w)) showToast(`Han cantado «${c.text}»: no cuadra con el último punto`, true);
+  }
+  /* Con lo que haya: ALTA → se apunta solo (con Deshacer) · si no, se pregunta */
+  function decide() {
+    const P = A.pending; if (!P) return;
+    const p = P.pred;
+    if (p.conf === AUTO_CONF && (p.kind === "falta" || p.kind === "let" || p.w)) return apply(p, "auto", P.meta);
+    paintProp();
+  }
+  /* Saque visto: ¿desde qué mitad? Si el mismo jugador vuelve a sacar desde la misma mitad, el primero fue falta */
+  function serveSeen(e) {
+    const rl = A.rally; if (!rl || rl.srv || e.kind !== "golpe") return;
+    const st = A.st, srvSide = R.server(st) === st.near ? "near" : "far";
+    if ((e.g[1] < V.NET ? "near" : "far") !== srvSide) return;
+    const dx = e.g[0] - V.W_D / 2;
+    rl.srv = { half: Math.abs(dx) < 0.4 ? null : dx < 0 ? "L" : "R", who: R.server(st), n: st.n, sn: st.serveN };
+    const P = A.pending;
+    if (!P || !P.srv || !P.srv.half || !rl.srv.half || P.srv.who !== rl.srv.who || P.srv.n !== st.n || st.serveN !== 1) return;
+    if (P.srv.half === rl.srv.half) { P.sameHalf = true; P.pred = AU ? AU.combine(P.base, P.cues, { before: st, hitter: P.hitter, sameHalf: true }) : { w: null, kind: "falta", conf: "media", why: "Vuelve a sacar desde el mismo lado" }; decide(); }
+    else if (P.pred.kind && P.pred.kind.startsWith("falta")) { P.pred = { w: null, kind: "punto", conf: "baja", why: "Ha cambiado de lado para sacar: se jugó un punto" }; paintProp(); }
   }
   function resetVision() {
     A.rally = null; A.trail = [];
@@ -191,13 +255,15 @@
   function frame() {
     const i = A.i++, t = now(), img = grab();
     let p = null;
+    hear(t);
     if (A.iaOn && A.det) {
       p = A.tr.push(i, A.det.process(img, A.tr.predict(i)));
       const e = A.ev.push(p);
       if (A.ev.isStill) p = null;                          // bola parada en el suelo: no es juego (ni alarga el punto)
       if (p) { if (!A.rally) A.rally = { start: i, last: i, ts: t, tl: t, seen: 0, events: [], bounces: [] }; A.rally.seen++; A.rally.last = i; A.rally.tl = t; }
-      if (e && A.rally) { A.rally.events.push(e); if (e.kind === "bote") A.rally.bounces.push([e.x * RP.w / WW, e.y * RP.h / WH, t]); }
-      if (A.rally && t - A.rally.tl > LOST_MS) endRally();
+      if (e && A.rally) { A.rally.events.push(e); if (e.kind === "bote") A.rally.bounces.push([e.x * RP.w / WW, e.y * RP.h / WH, t]); serveSeen(e); }
+      // fin del punto: ni bola ni golpes que se oigan (los golpes alargan como mucho hasta 9 s sin ver la bola)
+      if (A.rally && t - A.rally.tl > LOST_MS && (t - A.lastHit > 2500 || t - A.rally.tl > 9000)) endRally();
     }
     const cv = $(".ail-cv"); if (!cv) return; const o = cv.getContext("2d");
     o.putImageData(img, 0, 0);
@@ -220,10 +286,15 @@
     const fps = rl.tl > rl.ts ? Math.min(60, Math.max(5, (rl.last - rl.start) / ((rl.tl - rl.ts) / 1000))) : 30;   // fotogramas procesados por segundo
     const prop = V.judge(rl.events, { serverSide, deuce: (st.game.a + st.game.b) % 2 === 0, coverage: A.lastRally.cov, start: rl.start, fps });
     const toSide = w => (w ? (w === "near" ? st.near : R.O(st.near)) : null);
-    const pred = { w: toSide(prop.w), kind: prop.kind || "punto", ace: !!prop.ace, why: prop.why, conf: prop.conf };
-    const meta = { cov: +A.lastRally.cov.toFixed(2), ev: rl.events.slice(0, 30).map(e => [e.i - rl.start, e.kind[0], +e.g[0].toFixed(2), +e.g[1].toFixed(2)]) };
-    if (pred.conf === AUTO_CONF && (pred.kind === "falta" || pred.w)) return apply(pred, "auto", meta);
-    A.pending = { pred, meta }; paintProp();
+    const base = { w: toSide(prop.w), kind: prop.kind || "punto", ace: !!prop.ace, why: prop.why, conf: prop.conf };
+    const lastHit = rl.events.filter(e => e.kind === "golpe" && !e.void).pop();
+    const hitter = lastHit ? toSide(lastHit.g[1] < V.NET ? "near" : "far") : null;
+    const cues = (A.cues || []).filter(c => c.t >= rl.ts - 1000);              // lo que se oyó durante el punto («fuera», «falta»…)
+    const pred = AU ? AU.combine(base, cues, { before: st, hitter }) : base;
+    const meta = { cov: +A.lastRally.cov.toFixed(2), ev: rl.events.slice(0, 30).map(e => [e.i - rl.start, e.kind[0], +e.g[0].toFixed(2), +e.g[1].toFixed(2)]),
+      hits: A.hitQ ? rl.hits || 0 : undefined, said: cues.map(c => c.text).join(" · ") || undefined };
+    A.pending = { base, cues: cues.slice(), pred, meta, hitter, srv: rl.srv || null };
+    decide();
   }
 
   /* ---------- Decisiones → marcador compartido ---------- */
@@ -248,6 +319,7 @@
     const loc = SC.step({ st: A.st, rev: A.rev, cho: A.seenCho }, cmd);   // al instante aquí; el marcador compartido lo confirma
     if (!loc) return;
     const before = A.st; A.st = loc.st;
+    if (cmd.k === "pt") A.lastPt = { before, w: dec.w };
     A.pending = null; paintProp();
     if (A.queue && A.queue.length) setTimeout(nextQueued, 0);
     if (how === "auto") showToast(fault ? "Falta de saque" : dec.ace ? "Ace de " + nmS(dec.w) : "Punto para " + nmS(dec.w), true);
@@ -364,7 +436,8 @@
   }
   function paintStatus() {
     const el = $(".ail-status"); if (!el) return;
-    el.innerHTML = !A.ai ? "" : !A.iaOn ? `<span class="off">Marcador manual</span>` : A.pending ? `<span class="wait">Confirma el punto</span>` : "";
+    const mic = A.iaOn && A.voice ? `<span class="mic">🎙 ${esc(A.voice)}${A.heard && now() - A.heardT < 8000 ? ` · «${esc(A.heard)}»` : ""}</span>` : "";
+    el.innerHTML = !A.ai ? "" : !A.iaOn ? `<span class="off">Marcador manual</span>` : (A.pending ? `<span class="wait">Confirma el punto</span>` : "") + mic;
   }
   function paintProp() {
     const el = $(".ail-prop"); if (!el) return;
@@ -434,7 +507,7 @@
       pt: () => apply({ kind: "punto", w: sd }, P ? "corregido" : "manual"),
       fault: () => apply({ kind: "falta" }, "manual"), let: () => apply({ kind: "let" }, "manual"),
       undo: () => undo(), replay: () => replay(), "cho-x": () => hideChangeover(),
-      ia: () => { A.iaOn = !A.iaOn; resetVision(); b.textContent = A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"; paintStatus(); },
+      ia: () => { A.iaOn = !A.iaOn; resetVision(); if (A.iaOn) startAudio(); b.textContent = A.iaOn ? "⏸ Pausar IA" : "▶ Activar IA"; paintStatus(); },
       debug: () => { A.debug = !A.debug; b.textContent = A.debug ? "🙈 Ocultar trazos" : "👁 Trazos"; },
       "ok-pt": () => P && apply({ kind: "punto", w: P.pred.w, ace: P.pred.ace, why: P.pred.why }, "confirmado"),
       "ok-fault": () => apply({ kind: "falta" }, P && P.pred.kind.startsWith("falta") ? "confirmado" : "corregido"),
