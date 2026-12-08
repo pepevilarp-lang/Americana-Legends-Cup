@@ -62,4 +62,12 @@ t("doble falta desde un móvil: dos faltas seguidas, cada una con su marcador", 
 t("sin huella (versiones antiguas de la app) se aplica como antes", () => {
   const ai = SC.step(init(), { k: "pt", w: "b" }); assert.strictEqual(ai.st.n, 1);
 });
+t("corregir el marcador se guarda, se puede deshacer y deja fuera órdenes viejas de otro móvil", () => {
+  let ai = play(start(), "aab"); const viejo = fp(ai.st);
+  const e = SC.step(ai, { k: "edit", base: viejo, to: { sets: [], cur: { a: 2, b: 1 }, game: { a: 1, b: 0 }, server: "b", near: "a" } });
+  assert.strictEqual(e.st.cur.a, 2); assert.strictEqual(e.st.n, ai.st.n);
+  assert.strictEqual(SC.step(e, { k: "pt", w: "a", base: viejo }).stale, true);    // alguien apuntaba con el marcador de antes
+  assert.deepStrictEqual(SC.step(e, { k: "undo" }).st, ai.st);
+  assert.strictEqual(SC.step(ai, { k: "edit", to: { sets: [], cur: { a: 6, b: 1 }, game: { a: 0, b: 0 }, server: "a", near: "a" } }), null);   // imposible: no se guarda
+});
 console.log(n + " pruebas del marcador compartido superadas");

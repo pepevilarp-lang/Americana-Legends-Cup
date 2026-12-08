@@ -118,4 +118,34 @@ t("ace cuenta para el que saca", () => {
   const s = R.point(R.create({ first: "b", near: "a" }), "b", { ace: true });
   assert.strictEqual(s.stats.b.aces, 1); assert.strictEqual(s.stats.b.srvWon, 1);
 });
+// ---- corregir el marcador a mano ----
+t("corregir: juegos, puntos, quién saca y lado de la cámara", () => {
+  const st = R.edit(R.create({ first: "a", near: "a" }), { sets: [{ a: 6, b: 3 }], cur: { a: 2, b: 4 }, game: { a: 3, b: 2 }, server: "b", near: "b" });
+  assert.deepStrictEqual(R.toSets(st).map(x => [x.a, x.b]), [[6, 3], [2, 4]]);
+  const L = R.label(st); assert.strictEqual(L.a, "40"); assert.strictEqual(L.b, "30");
+  assert.strictEqual(R.server(st), "b"); assert.strictEqual(st.near, "b"); assert.strictEqual(st.mode, "game");
+  const n = R.point(st, "a"); assert.strictEqual(n.cur.a, 3);                         // y se sigue jugando normal
+});
+t("corregir: 6-6 pasa a tie-break y saca quien se indica", () => {
+  const st = R.edit(R.create({ first: "a", near: "a" }), { sets: [], cur: { a: 6, b: 6 }, game: { a: 2, b: 1 }, server: "a", near: "a" });
+  assert.strictEqual(st.mode, "tb"); assert.strictEqual(R.server(st), "a");
+});
+t("corregir: con un set cada uno es super tie-break", () => {
+  const st = R.edit(R.create({ first: "a", near: "a" }), { sets: [{ a: 6, b: 4 }, { a: 5, b: 7 }], cur: { a: 0, b: 0 }, game: { a: 4, b: 2 }, server: "b", near: "a" });
+  assert.strictEqual(st.mode, "stb"); assert.strictEqual(R.server(st), "b"); assert.strictEqual(st.game.a, 4);
+});
+t("corregir: marcadores imposibles dan un mensaje claro", () => {
+  const c = R.create({ first: "a", near: "a" }), e = to => { try { R.edit(c, to); return ""; } catch (x) { return x.message; } };
+  const base = { sets: [], cur: { a: 0, b: 0 }, game: { a: 0, b: 0 }, server: "a", near: "a" };
+  assert.ok(e({ ...base, sets: [{ a: 6, b: 5 }] }).includes("no es posible"));
+  assert.ok(e({ ...base, cur: { a: 6, b: 2 } }).includes("habría acabado"));
+  assert.ok(e({ ...base, game: { a: 4, b: 1 } }).includes("ventaja"));
+  assert.ok(e({ ...base, sets: [{ a: 6, b: 1 }, { a: 6, b: 2 }] }).includes("terminado"));
+  assert.strictEqual(e(base), "");
+});
+t("corregir conserva las estadísticas y cuenta como cambio (para no pisar a otro móvil)", () => {
+  let st = R.create({ first: "a", near: "a" }); st = R.point(st, "a"); st = R.point(st, "a");
+  const e = R.edit(st, { sets: [], cur: { a: 1, b: 0 }, game: { a: 0, b: 0 }, server: "b", near: "b" });
+  assert.strictEqual(e.stats.a.pts, 2); assert.strictEqual(e.n, 2); assert.strictEqual(e.e, 1);
+});
 console.log(n + " pruebas del motor de reglas superadas");
