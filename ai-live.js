@@ -40,12 +40,13 @@
     document.body.appendChild(el); document.body.classList.add("ai-on");
     A = { mid, m, el, ai, step: "src", taps: [], debug: DEBUG && ai, iaOn: ai, i: 0, rally: null, pending: null, rev: 0, busy: 0, buf: [], clips: [], lastPointT: null };
     if (SC.isLive(m)) { A.st = m.ai.st; A.rev = m.ai.rev || 0; A.seenCho = m.ai.cho; A.resume = true; }
+    if (!ai) { A.step = "ready"; A.checks = {}; drawStep(); startCam(); if (window.TLCLive && TLCLive.relay) TLCLive.relay().then(t => { if (A) { A.relay = t; paintChecks(); } }); return; }
     drawStep();
   }
   function close() {
     if (!A) return;
     cancelAnimationFrame(A.raf); if (A.vfc && A.video && A.video.cancelVideoFrameCallback) A.video.cancelVideoFrameCallback(A.vfc);
-    clearInterval(A.syncT); clearTimeout(A.choT); clearTimeout(A.toastT); clearTimeout(A.cueT);
+    clearInterval(A.syncT); clearInterval(A.hudT); clearInterval(A.chkT); clearTimeout(A.choT); clearTimeout(A.toastT); clearTimeout(A.cueT);
     if (A.rp) A.rp.close(true);
     if (A.bc) A.bc.stop();
     if (A.stream) A.stream.getTracks().forEach(t => t.stop());
@@ -60,6 +61,20 @@
   /* ---------- Pantallas ---------- */
   function drawStep() {
     const s = A.step, m = A.m;
+    if (s === "ready") {
+      A.el.innerHTML = `<div class="tc">
+        <header class="tc-top"><button class="ail-x" data-ail="close" aria-label="Cerrar">×</button><b>TLC CAMERA</b><span class="tc-badge">PREPARANDO</span></header>
+        <div class="tc-prev"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas><div class="tc-cam"></div></div>
+        <h2 class="tc-h">Ready to play?</h2>
+        <p class="tc-sub">${esc(nm(m.a))} <em>vs</em> ${esc(nm(m.b))} · Coloca el móvil, encuadra la pista y deja que TLC se encargue del resto.</p>
+        ${A.resume ? `<div class="ail-note ok">Hay un partido a medias (${esc(scoreText({ sets: R.toSets(A.st) }))}). Seguirá desde ahí.</div>` : ""}
+        <button class="tc-go" data-ail="golive" disabled>START LIVE MATCH</button>
+        <div class="tc-foot"><span class="tc-camst">Abriendo la cámara…</span><span>Marcador: tú y los jugadores</span></div>
+        <div class="tc-chk"><b>Comprobaciones automáticas</b><ul></ul></div>
+        <p class="tc-note">Móvil quieto en la valla o en un trípode, detrás del fondo y lo más alto posible. Enchúfalo si puedes. Mantén TLC abierta y la pantalla encendida: si cambias de app, el directo se para.</p>
+      </div>`;
+      paintChecks(); return;
+    }
     if (s === "src") {
       A.el.innerHTML = `<div class="ail-card">
         <button class="ail-x" data-ail="close" aria-label="Cerrar">×</button>
@@ -95,7 +110,7 @@
     }
     if (s === "live") {
       A.el.innerHTML = `<div class="ail-stage live">
-        <div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas><div class="ail-sb"></div><div class="ail-onair" hidden></div><div class="ail-prop" hidden></div><div class="ail-rp" hidden></div><div class="ail-cho" hidden></div></div>
+        <div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas><div class="ail-sb"></div><div class="tc-hud"></div><div class="ail-onair" hidden></div><div class="ail-prop" hidden></div><div class="ail-rp" hidden></div><div class="ail-cho" hidden></div></div>
         <div class="ail-bar">
           <div class="ail-status"></div>
           <div class="ail-pts">${["a", "b"].map(sd => `<button class="ail-pt" data-ail="pt" data-side="${sd}" style="--c:${col(m[sd])}"><img src="${IMG(m[sd])}" alt=""><span>Punto ${esc(nm(m[sd]))}</span></button>`).join("")}</div>
@@ -118,24 +133,115 @@
   async function startCam() {
     try {
       A.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
-    } catch (e) { toast("No hay permiso para la cámara. Actívalo en los ajustes del navegador."); return; }
+    } catch (e) {
+      if (A && A.step === "ready") { A.camErr = true; paintChecks(); }
+      toast("No hay permiso para la cámara. Actívalo en los ajustes del navegador."); return;
+    }
+    A.camErr = false; watchCam(A.stream);
     keepAwake();
     useVideo(v => { v.srcObject = A.stream; });
+  }
+  /* Una llamada, Siri o el centro de control paran la cámara. Se avisa y se reanuda con un toque,
+     sin cortar el directo: la imagen nueva sustituye a la vieja en cada espectador. */
+  function watchCam(stream) {
+    const t = stream.getVideoTracks()[0]; if (!t) return;
+    t.addEventListener("ended", () => { if (A && A.stream === stream) camLost(); });
+  }
+  function camLost() {
+    if (!A || A.isFile || A.lostCam) return; A.lostCam = true;
+    const f = $(".ail-frame") || $(".tc-prev"); if (!f) return;
+    const d = document.createElement("div"); d.className = "tc-lost";
+    d.innerHTML = `<b>La cámara se ha parado</b><span>Pasa con las llamadas o al salir de TLC. El partido sigue guardado.</span><button class="tc-go" data-ail="recam">📷 Reanudar cámara</button>`;
+    f.appendChild(d);
+  }
+  async function reCam() {
+    try {
+      const ns = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } });
+      if (!A) { ns.getTracks().forEach(t => t.stop()); return; }
+      const old = A.stream; A.stream = ns; A.lostCam = false; watchCam(ns);
+      if (old) old.getTracks().forEach(t => t.stop());
+      A.video.srcObject = ns; A.video.play().catch(() => {});
+      if (A.bc && A.bc.replace) A.bc.replace(ns);
+      A.el.querySelectorAll(".tc-lost").forEach(x => x.remove()); keepAwake();
+    } catch (e) { toast("No se ha podido abrir la cámara. Toca otra vez."); }
   }
   /* Pantalla siempre encendida mientras graba: si se bloquea, el móvil deja de atender a los que miran el directo.
      El navegador suelta el bloqueo cada vez que la app pasa a segundo plano: se vuelve a pedir al volver. */
   async function keepAwake() { try { if (A && !A.isFile && navigator.wakeLock && (!A.lock || A.lock.released)) A.lock = await navigator.wakeLock.request("screen"); } catch (_) {} }
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && A && A.stream) keepAwake(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !A || !A.stream) return;
+    keepAwake();
+    const t = A.stream.getVideoTracks()[0]; if (t && t.readyState === "ended") camLost();
+  });
   function startFile(f) { A.url = URL.createObjectURL(f); A.isFile = true; A.file = f; useVideo(v => { v.src = A.url; v.loop = false; }); }
   function useVideo(set) {
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.className = "ail-src"; set(v);
     document.body.appendChild(v);                         // en iPhone el vídeo tiene que estar en la página para decodificarse
     A.video = v; A.work = document.createElement("canvas"); A.work.width = WW; A.work.height = WH; A.wctx = A.work.getContext("2d", { willReadFrequently: true });
     v.addEventListener("loadeddata", () => {
+      if (A.step === "ready") return readyLoop();
       if (!A.ai) { if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; return drawStep(); }
       A.step = "calib"; drawStep(); if (A.isFile) { v.pause(); v.currentTime = 0.3; }
     }, { once: true });
     v.play().catch(() => {});
+  }
+
+  /* ---------- TLC Camera: vista previa y comprobaciones automáticas ----------
+     Todo con una imagen de 64×36 cada 0,6 s: no gasta batería ni calienta el móvil.
+     Avisan, no bloquean: START LIVE siempre se puede pulsar. */
+  function readyLoop() {
+    const cv = $(".ail-cv"); if (!cv) return; const g = cv.getContext("2d");
+    const paint = () => { if (!A || A.step !== "ready") return; if (A.video.readyState >= 2) g.drawImage(A.video, 0, 0, WW, WH); A.raf = requestAnimationFrame(paint); };
+    paint();
+    const sm = document.createElement("canvas"); sm.width = 64; sm.height = 36; const sx = sm.getContext("2d", { willReadFrequently: true });
+    A.still = []; clearInterval(A.chkT);
+    A.chkT = setInterval(() => {
+      if (!A || A.step !== "ready" || A.video.readyState < 2) return;
+      sx.drawImage(A.video, 0, 0, 64, 36); A.checks = measure(sx.getImageData(0, 0, 64, 36).data, A.video); paintChecks();
+    }, 600);
+    const go = $(".tc-go"); if (go) go.disabled = false;
+  }
+  function measure(d, v) {
+    const n = 64 * 36, Y = new Float32Array(n); let sum = 0, clip = 0, court = 0, low = 0;
+    for (let i = 0; i < n; i++) {
+      const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2], y = 0.299 * r + 0.587 * gg + 0.114 * b; Y[i] = y; sum += y; if (y > 245) clip++;
+      if (i >= n / 3) {                                            // pista: los 2/3 de abajo con color de tierra batida, dura azul o verde
+        low++; const [h, s2, v2] = hsv3(r, gg, b);
+        if (s2 > 0.22 && v2 > 0.2 && ((h >= 5 && h <= 40) || (h >= 85 && h <= 165) || (h >= 185 && h <= 245))) court++;
+      }
+    }
+    const mean = sum / n;
+    // quieto: diferencia con la imagen anterior por bloques; la mediana ignora a los jugadores que se mueven
+    let move = 0;
+    if (A.prevY) { const bl = []; for (let by = 0; by < 36; by += 9) for (let bx = 0; bx < 64; bx += 8) { let s3 = 0; for (let y = by; y < by + 9; y++) for (let x = bx; x < bx + 8; x++) s3 += Math.abs(Y[y * 64 + x] - A.prevY[y * 64 + x]); bl.push(s3 / 72); } bl.sort((a, b) => a - b); move = bl[bl.length >> 1]; }
+    A.prevY = Y; A.still.push(move); if (A.still.length > 4) A.still.shift();
+    const steady = A.still.length >= 3 && Math.max(...A.still.slice(1)) < 7;
+    return {
+      land: v.videoWidth >= v.videoHeight && (screen.orientation ? !String(screen.orientation.type).startsWith("portrait") : innerWidth >= innerHeight),
+      steady, light: mean > 45 && mean < 215 && clip / n < 0.25, dark: mean <= 45, court: court / low > 0.28,
+    };
+  }
+  function hsv3(r, g, b) { r /= 255; g /= 255; b /= 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0; if (d) h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4); if (h < 0) h += 360; return [h, mx ? d / mx : 0, mx]; }
+  function paintChecks() {
+    const ul = $(".tc-chk ul"); if (!ul) return;
+    const c = A.checks || {}, cam = !A.camErr && A.video && A.video.readyState >= 2, online = navigator.onLine;
+    // estado: true = OK · false = revisar · null = midiendo · "wifi" = funciona, mejor con wifi
+    const row = (txt, ok, hint) => {
+      const cls = ok === true ? "ok" : ok === null ? "wait" : "warn", lab = ok === true ? "OK" : ok === null ? "…" : ok === "wifi" ? "WIFI" : "REVISA";
+      return `<li><span>${txt}${ok !== true && ok !== null && hint ? `<small>${hint}</small>` : ""}</span><em class="${cls}">${lab}</em></li>`;
+    };
+    const v = x => !cam ? null : !!x;
+    ul.innerHTML = row("Cámara", A.camErr ? false : cam ? true : null, "Sin permiso: actívalo en Ajustes › Safari › Cámara y vuelve a abrir.")
+      + row("Móvil en horizontal", v(c.land), "Gíralo: la pista se ve entera en horizontal.")
+      + row("Móvil quieto", v(c.steady), "Apóyalo en la valla o en un trípode.")
+      + row("Pista visible", v(c.court), "Encuadra la pista entera, con tu fondo abajo.")
+      + row("Iluminación", v(c.light), c.dark ? "Poca luz: el vídeo se verá oscuro." : "Contraluz o sol directo: cambia el ángulo.")
+      + row("Conexión", !online ? false : A.relay === undefined ? null : A.relay ? true : "wifi",
+        !online ? "Sin internet." : "Con datos móviles puede que algunos no lo vean: mejor con el wifi del club.");
+    const ready = cam && c.land && c.steady && c.court && c.light;
+    const bd = $(".tc-badge"); if (bd) { bd.textContent = A.camErr ? "SIN CÁMARA" : ready ? "READY" : "PREPARANDO"; bd.classList.toggle("on", !!ready); }
+    const st = $(".tc-camst"); if (st) st.textContent = A.camErr ? "Cámara sin permiso" : cam ? "Cámara lista" : "Abriendo la cámara…";
+    const cm = $(".tc-cam"); if (cm) cm.innerHTML = A.camErr ? `<button class="tc-go" data-ail="cam">📷 Activar cámara</button>` : "";
   }
 
   /* ---------- Calibración ---------- */
@@ -182,6 +288,7 @@
     send({ k: "init", st: A.st });
     A.syncT = setInterval(pullRemote, 800);
     startBroadcast();
+    A.liveT0 = Date.now(); clearInterval(A.hudT); A.hudT = setInterval(paintHud, 1000); paintHud();
     if (A.isFile) { A.video.currentTime = 0; A.video.play().catch(() => {}); }
     if (A.iaOn) startAudio();
     loop();
@@ -437,7 +544,18 @@
   }
 
   /* ---------- Retransmisión (TLC LIVE) ---------- */
+  /* Lo único que hace falta ver durante el partido: en directo, tiempo, espectadores, conexión, IA y pantalla */
+  function paintHud() {
+    const el = $(".tc-hud"); if (!el || !A) return;
+    const s = Math.floor((Date.now() - A.liveT0) / 1000), hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = s % 60;
+    const t = (hh ? hh + ":" + String(mm).padStart(2, "0") : mm) + ":" + String(ss).padStart(2, "0");
+    const bc = A.bc, n = bc ? bc.count() : 0, w = bc && bc.connecting ? bc.connecting() : 0, on = !!bc && !A.lostCam;
+    const net = !navigator.onLine ? `<i class="bad">Sin internet</i>` : w ? `<i class="mid">Conectando a ${w}</i>` : A.relay === false ? `<i class="mid">Red: mejor wifi</i>` : `<i class="ok">Red OK</i>`;
+    const awake = A.lock && !A.lock.released ? "" : `<i class="mid">Pantalla: puede apagarse</i>`;
+    el.innerHTML = `<b class="${on ? "on" : ""}">${on ? `<span class="livedot"></span>LIVE` : "PAUSA"}</b><span>${t}</span><span>👁 ${n}</span>${net}<span>${A.ai ? (A.iaOn ? "IA activa" : "IA en pausa") : "Marcador manual"}</span>${awake}`;
+  }
   function startBroadcast() {
+    if (A.relay === undefined && window.TLCLive && TLCLive.relay) TLCLive.relay().then(t => { if (A) A.relay = t; });
     if (!window.TLCLive || !window.RTCPeerConnection || A.bc) return;
     let stream = null, scale = 1;
     if (A.stream) { stream = A.stream; const s = A.stream.getVideoTracks()[0].getSettings(); scale = s.height > 400 ? s.height / 360 : 1; }
@@ -530,7 +648,8 @@
     const b = e.target.closest("[data-ail]"); if (!b || !A) return;
     const k = b.dataset.ail, sd = b.dataset.side, P = A.pending;
     const act = {
-      close: () => close(), cam: () => startCam(),
+      close: () => close(), cam: () => startCam(), recam: () => reCam(),
+      golive: () => { cancelAnimationFrame(A.raf); clearInterval(A.chkT); if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; drawStep(); },
       redo: () => { A.taps = []; A.calib = null; drawStep(); },
       skip: () => { A.taps.push(null); afterTap(); },
       "calib-ok": () => { cancelAnimationFrame(A.raf); if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; drawStep(); },

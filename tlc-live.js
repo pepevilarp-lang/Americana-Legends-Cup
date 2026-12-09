@@ -43,7 +43,8 @@
   /* =================================================================
      EMISOR (el móvil que graba)
      ================================================================= */
-  function host(mid, stream, opts = {}) {
+  function host(mid, stream0, opts = {}) {
+    let stream = stream0;                                 // se puede cambiar (cámara reanudada) sin cortar a los que miran
     const H = { mid, peers: {}, refused: new Set(), clips: [], started: now(), stopped: false };
     const m0 = getMatch(mid);
     SC().patch(mid, cur => ({ ...cur, live: { on: true, host: (S && S.me) || "", started: H.started, beat: now(), viewers: 0, offers: {}, answers: {}, thumb: "" } }));
@@ -122,6 +123,15 @@
       setLive(mid, L => ({ ...L, on: false, ended: now(), viewers: 0, offers: {}, answers: {} }));
     };
     H.count = count;
+    H.connecting = () => real().filter(p => !p.ok).length;
+    // la cámara se paró (llamada, Siri…) y se ha vuelto a abrir: se cambia la imagen en cada espectador sin reconectar
+    H.replace = ns => {
+      stream = ns;
+      real().forEach(P => P.pc.getSenders().forEach(snd => {
+        const kind = snd.track ? snd.track.kind : "video", t = ns.getTracks().find(x => x.kind === kind);
+        if (t) snd.replaceTrack(t).catch(e => console.warn("directo", e));
+      }));
+    };
     return H;
   }
 
@@ -383,5 +393,5 @@
   }
   window.addEventListener("hashchange", fromHash); fromHash();
 
-  window.TLCLive = { host, playClip, nowHTML, openCenter, closeCenter, liveOn, goodPoint, MAX_VIEWERS, refresh: () => { if (MC) { MC.v = (MC.v || 0) + 1; paint(); } } };
+  window.TLCLive = { host, relay: async () => { await ice(); return TURN; }, playClip, nowHTML, openCenter, closeCenter, liveOn, goodPoint, MAX_VIEWERS, refresh: () => { if (MC) { MC.v = (MC.v || 0) + 1; paint(); } } };
 })();

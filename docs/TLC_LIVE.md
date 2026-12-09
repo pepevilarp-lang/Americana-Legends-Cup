@@ -15,7 +15,13 @@
 | Límite | Por qué | Solución |
 |---|---|---|
 | 6 espectadores | El móvil sube una copia por espectador | SFU de Cloudflare Realtime (1.000 GB/mes gratis): una sola subida |
-| En algunas redes móviles no conecta | Algunos operadores no dejan conectar directo | TURN de Cloudflare (gratis hasta 1.000 GB/mes): poner `CF_TURN_KEY_ID` y `CF_TURN_API_TOKEN` en Vercel; `/api/ice` ya los usa |
+| En algunas redes móviles no conecta | Algunos operadores no dejan conectar directo | Opción sin coste posible: Open Relay de Metered (20 GB/mes, sin tarjeta; al acabarse deja de funcionar, no cobra): `METERED_DOMAIN` + `METERED_API_KEY` en Vercel. Alternativa: TURN de Cloudflare (`CF_TURN_KEY_ID` + `CF_TURN_API_TOKEN`). `/api/ice` usa el que esté. Sin ninguno: funciona si el móvil que graba está en wifi |
 | Las repeticiones desaparecen al acabar la emisión | No se guardan en ningún servidor | Vercel Blob privado (1 GB gratis en Hobby): unos 500–800 clips |
 | No se graba el partido entero | 90 min ≈ 0,5–0,7 GB: no cabe gratis | Guardarlo en el móvil que graba o en un almacenamiento de pago |
 | Winners, errores, golpes por punto, mapas de calor | La visión aún no es fiable | Cámara fija + detector entrenado (ver `training/`) |
+
+## TLC Camera (MVP)
+- «Retransmitir» abre **TLC Camera**: vista previa al momento, comprobaciones automáticas (cámara, horizontal, quieto, pista visible, luz, conexión) y **START LIVE MATCH**. Avisan, no bloquean. Se miden con una imagen de 64×36 cada 0,6 s.
+- Durante el partido, barra mínima: LIVE · tiempo · espectadores · red · marcador/IA · aviso si la pantalla puede apagarse.
+- Si iOS para la cámara (llamada, Siri, salir de la app): aviso «Reanudar cámara»; la imagen nueva sustituye a la vieja en cada espectador (`replaceTrack`) sin reconectar.
+- Fuera del MVP (ver `ARQUITECTURA_TLC_CAMERA.md` en el proyecto): grabación y buffer, servidor de vídeo, IA en servidor, app nativa.
