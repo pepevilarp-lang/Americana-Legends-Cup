@@ -33,12 +33,14 @@
       const fg = new Uint8Array(n), lr = this.n < 30 ? 0.2 : 0.02;
       for (let i = 0; i < n; i++) {
         const d = Math.abs(g.lum[i] - this.bg[i]) + 0.5 * (Math.abs(g.rgb[i * 3] - this.bgC[i * 3]) + Math.abs(g.rgb[i * 3 + 2] - this.bgC[i * 3 + 2])) / 2;
-        // sombra: más oscuro que el fondo pero con el mismo color (tierra a la sombra) → no es jugador
+        // sombra (o el suelo que una sombra deja al irse): más oscuro o más claro que el fondo pero con el MISMO color
+        // (tierra a la sombra / al sol) → no es jugador
         const r = g.lum[i] / Math.max(1, this.bg[i]);
-        const shadow = r > 0.3 && r < 0.92 && Math.abs(g.rgb[i * 3] / Math.max(1, g.lum[i]) - this.bgC[i * 3] / Math.max(1, this.bg[i])) < 0.18
-          && Math.abs(g.rgb[i * 3 + 2] / Math.max(1, g.lum[i]) - this.bgC[i * 3 + 2] / Math.max(1, this.bg[i])) < 0.18;
+        const cd = Math.max(Math.abs(g.rgb[i * 3] / Math.max(1, g.lum[i]) - this.bgC[i * 3] / Math.max(1, this.bg[i])),
+          Math.abs(g.rgb[i * 3 + 2] / Math.max(1, g.lum[i]) - this.bgC[i * 3 + 2] / Math.max(1, this.bg[i])));   // diferencia de color (sin la luz)
+        const shadow = (r > 0.3 && r < 0.92 && cd < 0.18) || (r > 1.08 && r < 1.7 && cd < 0.12);
         fg[i] = d > 28 && !shadow ? 1 : 0;
-        const a = fg[i] ? lr * 0.15 : lr;                      // lo que se mueve entra muy despacio en el fondo
+        const a = fg[i] || (shadow && d > 28) ? lr * 0.15 : lr; // lo que se mueve (y las sombras) entra muy despacio en el fondo
         this.bg[i] += (g.lum[i] - this.bg[i]) * a; for (let c = 0; c < 3; c++) this.bgC[i * 3 + c] += (g.rgb[i * 3 + c] - this.bgC[i * 3 + c]) * a;
       }
       // corte o cámara movida: casi toda la imagen «cambia» → se aprende el fondo de nuevo y no se suman metros a través del salto
