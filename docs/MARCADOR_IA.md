@@ -181,3 +181,8 @@ node tests/ai-vision-video.js video.mp4 '[[x,y]|null ×6]'   # visión con víde
 - `ai-players.js`: fondo aprendido a 320×180 → manchas → pies en metros con la homografía; filtros de pista, tamaño de persona según la distancia y uno por mitad; suavizado, saltos imposibles descartados, mínimo de 35 cm para sumar metros; velocidad punta sobre 1 s; aviso de cambio de lado por el color de la camiseta.
 - Solo se ve en el modo de depuración del administrador. No guarda nada ni toca el marcador.
 - Validación con la grabación del partido Ballester–Villar (cámara fija, 140 s, 640×360 a 10 fps): calibración automática 95 %; jugador del fondo bien en 6 de 6 fotogramas revisados; jugador cercano bien en 5 de 6 (el fallo: un recogepelotas corriendo por la banda). Velocidad punta 4,3–4,5 m/s (realista). Sombras (y el suelo que dejan al irse) filtradas.
+
+### Guardado por partido y ficha (solo administrador)
+- En el modo IA, con la pista calibrada, se apuntan metros, velocidad punta y mapa de calor **por jugador** (el marcador dice quién está en cada mitad, así que sigue bien tras los cambios de lado).
+- Se guarda en el partido en su propio campo `pl` cada minuto, al terminar y al salir, sumando sesiones anteriores. Pasa por `patch()` con `keepsResult`: nunca toca el resultado ni el marcador.
+- En la ficha del partido, tarjeta «Jugadores» solo para el administrador: metros, punta en km/h, % detrás del fondo / cerca de la red / en su lado izquierdo, y mapa de calor visto desde su propio fondo.
