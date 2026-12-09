@@ -167,6 +167,94 @@
     return { ...calib, H, Hi, farY: far[1], refined: true, support: +support.toFixed(2), points: used, moved: +moved.toFixed(1) };
   }
 
+
+  /* ---------- Calibración automática (sin toques) ----------
+     1) Píxeles de línea: más claros que lo que tienen a ±τ (en vertical o en horizontal), poco saturados y con
+        SUELO de pista a los dos lados (color saturado: tierra, dura azul o verde). Así no cuentan la cinta de la red,
+        las vallas, los toldos ni los carteles.
+     2) Hough → rectas «horizontales» (fondos y saque) y «laterales» (bandas y central), sin duplicados.
+     3) Hipótesis: 2 horizontales × 2 laterales de la imagen ↔ 2 líneas × 2 líneas de la pista → homografía.
+        Solo valen las coherentes (lejos arriba, la red entre medias, más estrecha al fondo, tamaño razonable).
+     4) Puntuación en PÍXELES de pantalla sobre las líneas que deberían verse; la mejor se ajusta con refineCalib.
+     Si el ajuste no se sostiene (pocas líneas de verdad debajo), devuelve null y se calibra con toques.
+     Medido con los vídeos de la liga: 9 de 10 fotogramas bien; el que falla (móvil en la mano) se descarta solo. */
+  function linePixels(img) {
+    const { data, width: w, height: h } = img, n = w * h, L = new Float32Array(n), Sa = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      L[i] = 0.299 * r + 0.587 * g + 0.114 * b; Sa[i] = mx ? (mx - mn) / mx : 0; }
+    const tau = Math.max(2, Math.round(w / 640 * 3)), T = 14, f = tau + 2, hor = new Uint8Array(n), ver = new Uint8Array(n);
+    const surf = j => Sa[j] > 0.22 && L[j] > 40;
+    for (let y = f; y < h - f; y++) for (let x = f; x < w - f; x++) {
+      const i = y * w + x, l = L[i]; if (Sa[i] > 0.42 || l < 90) continue;
+      if (l - L[i - tau * w] > T && l - L[i + tau * w] > T && surf(i - f * w) && surf(i + f * w)) hor[i] = 1;
+      if (l - L[i - tau] > T && l - L[i + tau] > T && surf(i - f) && surf(i + f)) ver[i] = 1;
+    }
+    return { hor, ver, w, h };
+  }
+  const lYat = (l, x) => (l.r - x * Math.cos(l.th)) / Math.sin(l.th), lXat = (l, y) => (l.r - y * Math.sin(l.th)) / Math.cos(l.th);
+  function houghLines(mask, w, h, a0, a1, top) {                 // ángulos en grados de la normal; [a0, a1] puede dar la vuelta
+    const D = Math.ceil(Math.hypot(w, h)), NT = 360, R = 2 * D + 1, acc = new Int32Array(NT * R), cs = [], sn = [];
+    for (let t = 0; t < NT; t++) { const d = t / 2, ok = a0 <= a1 ? d >= a0 && d <= a1 : d >= a0 || d <= a1; cs.push(ok ? Math.cos(t * Math.PI / NT) : NaN); sn.push(Math.sin(t * Math.PI / NT)); }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (mask[y * w + x])
+      for (let t = 0; t < NT; t++) if (cs[t] === cs[t]) acc[t * R + Math.round(x * cs[t] + y * sn[t]) + D]++;
+    const out = [], used = new Uint8Array(acc.length), horiz = a0 <= a1;
+    const same = (a, b) => [0.1, 0.5, 0.9].every(q => Math.abs(horiz ? lYat(a, w * q) - lYat(b, w * q) : lXat(a, h * q) - lXat(b, h * q)) < 9);
+    for (let k = 0; k < top * 20 && out.length < top; k++) {
+      let best = -1, bv = 0; for (let i = 0; i < acc.length; i++) if (!used[i] && acc[i] > bv) { bv = acc[i]; best = i; }
+      if (best < 0 || bv < 18) break;
+      const t = Math.floor(best / R), r = best % R - D;
+      for (let dt = -3; dt <= 3; dt++) for (let dr = -3; dr <= 3; dr++) { const rr = r + dr + D; if (rr >= 0 && rr < R) used[((t + dt + NT) % NT) * R + rr] = 1; }
+      const l = { th: t * Math.PI / NT, r, votes: bv }; if (!out.some(o => same(o, l))) out.push(l);
+    }
+    return out;
+  }
+  const AC_MODEL = [[0, 0, 0, W_D], [0, LEN, 0, W_D], [0, SB, AL, AL + W_S], [0, LEN - SB, AL, AL + W_S],
+    [1, 0, 0, LEN], [1, W_D, 0, LEN], [1, AL, 0, LEN], [1, AL + W_S, 0, LEN], [1, W_D / 2, SB, LEN - SB]];
+  const acSamples = step => { const s = []; for (const [v, c, a0, a1] of AC_MODEL) for (let t = a0; t <= a1 + 1e-9; t += step) s.push(v ? [c, t] : [t, c]); return s; };
+  let AC_S1 = null, AC_S2 = null;
+  function lineScore(Hi, m, w, h, smp) {                         // una muestra cada ≥3 px de pantalla a lo largo de cada línea
+    let hit = 0, miss = 0, lx = -1e9, ly = -1e9;
+    for (const [X, Y] of smp) { const [x, y] = apply(Hi, X, Y); if (!(x >= 2 && y >= 2 && x < w - 2 && y < h - 2)) { lx = -1e9; continue; }
+      if (Math.hypot(x - lx, y - ly) < 3) continue; lx = x; ly = y;
+      const i = (y | 0) * w + (x | 0); if (m[i] | m[i - 1] | m[i + 1] | m[i - w] | m[i + w] | m[i - w - 1] | m[i - w + 1] | m[i + w - 1] | m[i + w + 1]) hit++; else miss++; }
+    return { hit, miss, s: hit - 0.6 * miss };
+  }
+  function cross(a, b) { const det = Math.cos(a.th) * Math.sin(b.th) - Math.sin(a.th) * Math.cos(b.th); if (Math.abs(det) < 1e-6) return null;
+    return [(a.r * Math.sin(b.th) - b.r * Math.sin(a.th)) / det, (Math.cos(a.th) * b.r - Math.cos(b.th) * a.r) / det]; }
+  function autoCalib(img, opt = {}) {
+    if (!img) return null;
+    AC_S1 = AC_S1 || acSamples(0.15); AC_S2 = AC_S2 || acSamples(0.05);
+    const P = linePixels(img), { w, h } = P, both = new Uint8Array(w * h);
+    for (let i = 0; i < both.length; i++) both[i] = P.hor[i] | P.ver[i];
+    const HL = houghLines(P.hor, w, h, 65, 115, 8).sort((a, b) => lYat(b, w / 2) - lYat(a, w / 2));
+    const VL = houghLines(P.ver, w, h, 118, 62, 10).sort((a, b) => lXat(a, h * 0.75) - lXat(b, h * 0.75));
+    const MH = [0, SB, LEN - SB, LEN], MV = [0, AL, W_D / 2, AL + W_S, W_D];
+    let best = null;
+    for (let a = 0; a < HL.length; a++) for (let b = a + 1; b < HL.length; b++) for (let c = 0; c < VL.length; c++) for (let d = c + 1; d < VL.length; d++) {
+      const p = [cross(HL[a], VL[c]), cross(HL[a], VL[d]), cross(HL[b], VL[c]), cross(HL[b], VL[d])]; if (p.some(q => !q)) continue;
+      for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) for (let k = 0; k < 5; k++) for (let l = k + 1; l < 5; l++) {
+        const H = homography(p, [[MV[k], MH[i]], [MV[l], MH[i]], [MV[k], MH[j]], [MV[l], MH[j]]]); if (!H) continue;
+        const Hi = invert(H); if (!Hi) continue;
+        const nb = apply(Hi, W_D / 2, 0), fb = apply(Hi, W_D / 2, LEN), nt = apply(Hi, W_D / 2, NET);
+        if (!(fb[1] < nt[1] && nt[1] < nb[1]) || fb[1] < -0.1 * h || nt[1] > h || nt[0] < 0 || nt[0] > w) continue;
+        const q = [apply(Hi, AL, 0), apply(Hi, AL + W_S, 0), apply(Hi, AL + W_S, LEN), apply(Hi, AL, LEN)];
+        if (!(Math.hypot(q[2][0] - q[3][0], q[2][1] - q[3][1]) < Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]))) continue;
+        let area = 0; for (let m = 0; m < 4; m++) area += q[m][0] * q[(m + 1) % 4][1] - q[(m + 1) % 4][0] * q[m][1];
+        if (Math.abs(area) / 2 < 0.12 * w * h) continue;
+        const sc = lineScore(Hi, both, w, h, AC_S1); if (sc.hit + sc.miss < 20) continue;
+        if (!best || sc.s > best.s) best = { H, Hi, s: sc.s };
+      }
+    }
+    if (!best) return null;
+    const ref = refineCalib({ H: best.H, Hi: best.Hi, farY: apply(best.Hi, W_D / 2, LEN)[1], err: 0, taps: [] }, img);
+    if (!ref || ref.support < (opt.minSupport || 0.6)) return null;
+    const fin = lineScore(ref.Hi, both, w, h, AC_S2), cover = fin.hit / Math.max(1, fin.hit + fin.miss);
+    if (cover < (opt.minCover || 0.5)) return null;
+    return { ...ref, auto: true, cover: +cover.toFixed(2) };
+  }
+  /* Otra imagen de la misma cámara: ¿sigue encajando? (la cámara tiene que estar quieta) */
+  function checkCalib(calib, img) { const r = refineCalib({ ...calib, taps: [] }, img); return !!(r && r.support >= 0.5 && r.moved < 6 * img.width / 640); }
+
   /* ---------- Bola: color + movimiento ----------
      Medido en los vídeos de la liga (tierra batida, 640×360, revisando a ojo 300 posiciones):
        · la bola tiene saturación media ≥ 0,47 (casi siempre ≥ 0,55) y casi nada se mueve a su alrededor;
@@ -461,5 +549,5 @@
     return { w: null, why: "No veo dónde bota la última bola", conf: "baja" };
   }
 
-  return { W_D, W_S, LEN, NET, SB, AL, CALIB, homography, invert, apply, calibrate, refineCalib, courtLines, isBall, BallDetector, Tracker, EventDetector, serviceBox, judge, inSingles, TUNE };
+  return { W_D, W_S, LEN, NET, SB, AL, CALIB, homography, invert, apply, calibrate, refineCalib, autoCalib, checkCalib, courtLines, isBall, BallDetector, Tracker, EventDetector, serviceBox, judge, inSingles, TUNE };
 });

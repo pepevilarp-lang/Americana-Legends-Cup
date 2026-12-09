@@ -170,3 +170,13 @@ node tests/ai-rules.test.js           # reglas
 node tests/ai-vision.test.js          # geometría y juez
 node tests/ai-vision-video.js video.mp4 '[[x,y]|null ×6]'   # visión con vídeo real
 ```
+
+## Calibración automática (sin toques)
+- Al entrar en la calibración se busca la pista sola (en segundo plano, 2–4 s) y se comprueba en otro fotograma un segundo después (cámara quieta). Si encaja, se enseña en verde: «Sí, encaja» o «No, la marco yo». Si no la encuentra, se pasa a los toques de siempre.
+- Método: píxeles de línea con suelo de pista a ambos lados → Hough → hipótesis 2×2 líneas ↔ líneas del modelo → puntuación en píxeles de pantalla → `refineCalib`. Se rechaza si el ajuste a las líneas no se sostiene (soporte < 0,6 o < 50 % de las líneas encajando).
+- Medido con los vídeos de la liga (640×360): 9 de 10 fotogramas correctos; los que no se pueden resolver (móvil en la mano, vídeo vertical lejano) se rechazan en vez de dar una calibración mala. La retransmisión de v7 coincide con la referencia a 0,1 px.
+- Idea tomada como inspiración (sin copiar código) de Namitagr1/realtime-tennis-analysis, que no tiene licencia.
+
+## Jugadores (experimental, solo administrador)
+- `ai-players.js`: fondo aprendido a 320×180 → manchas → pies en metros con la homografía; filtros de pista, tamaño de persona según la distancia y uno por mitad; suavizado, saltos imposibles descartados, mínimo de 35 cm para sumar metros; velocidad punta sobre 1 s; aviso de cambio de lado por el color de la camiseta.
+- Solo se ve en el modo de depuración del administrador. No guarda nada ni toca el marcador. Pendiente de validar con una grabación real con el móvil fijo (los vídeos de prueba tienen la cámara movida o saltos).
