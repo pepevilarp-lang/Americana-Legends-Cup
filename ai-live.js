@@ -40,11 +40,21 @@
     document.body.appendChild(el); document.body.classList.add("ai-on");
     A = { mid, m, el, ai, step: "src", taps: [], debug: DEBUG && ai, iaOn: ai, i: 0, rally: null, pending: null, rev: 0, busy: 0, buf: [], clips: [], lastPointT: null };
     if (SC.isLive(m)) { A.st = m.ai.st; A.rev = m.ai.rev || 0; A.seenCho = m.ai.cho; A.resume = true; }
+    A.plBase = m.pl && m.pl.p ? m.pl.p : null;                // metros de sesiones anteriores de este partido
     if (!ai) { A.step = "ready"; A.checks = {}; drawStep(); startCam(); if (window.TLCLive && TLCLive.relay) TLCLive.relay().then(t => { if (A) { A.relay = t; paintChecks(); } }); return; }
     drawStep();
   }
+  /* Guarda metros, velocidad y mapa de calor en el partido (campo propio «pl»), sumando lo de sesiones anteriores */
+  function savePlayers() {
+    if (!A || !A.pt || !window.TLCPlayers) return;
+    const now = A.pt.perPlayer(), tot = Object.values(now).reduce((x, p) => x + p.dist, 0);
+    if (tot - (A.plSaved || 0) < 1) return; A.plSaved = tot;
+    const data = TLCPlayers.merge(A.plBase, now), mid = A.mid;
+    SC.patch(mid, cur => ({ ...cur, pl: { v: 1, at: Date.now(), p: data } })).catch(e => console.warn("jugadores", e));
+  }
   function close() {
     if (!A) return;
+    savePlayers(); clearInterval(A.plT);
     cancelAnimationFrame(A.raf); if (A.vfc && A.video && A.video.cancelVideoFrameCallback) A.video.cancelVideoFrameCallback(A.vfc);
     clearInterval(A.syncT); clearInterval(A.hudT); clearInterval(A.chkT); clearTimeout(A.choT); if (A.calibWorker) A.calibWorker.terminate(); clearTimeout(A.toastT); clearTimeout(A.cueT);
     if (A.rp) A.rp.close(true);
@@ -418,9 +428,13 @@
       // fin del punto: ni bola ni golpes que se oigan (los golpes alargan como mucho hasta 9 s sin ver la bola)
       if (A.rally && t - A.rally.tl > LOST_MS && (t - A.lastHit > 2500 || t - A.rally.tl > 9000)) endRally();
     }
-    // jugadores (EXPERIMENTAL, solo en el modo de depuración del administrador): metros y velocidad punta.
-    // No se guarda nada ni toca el marcador: sirve para medir si funciona en partidos reales.
-    if (A.debug && A.calib && window.TLCPlayers && i % 3 === 0) { A.pt = A.pt || new TLCPlayers.PlayerTracker(A.calib); A.ptOut = A.pt.push(img, t); }
+    // jugadores (EXPERIMENTAL): metros, velocidad punta y mapa de calor de cada uno. Con la pista calibrada, un
+    // fotograma de cada tres. Se guarda aparte (m.pl), solo lo ve el administrador y NUNCA toca el marcador.
+    if (A.calib && window.TLCPlayers && i % 3 === 0 && A.st) {
+      A.pt = A.pt || new TLCPlayers.PlayerTracker(A.calib);
+      A.ptOut = A.pt.push(img, t, { near: A.st.near, far: R.O(A.st.near) });
+      if (!A.plT) A.plT = setInterval(savePlayers, 60000);
+    }
     const cv = $(".ail-cv"); if (!cv) return; const o = cv.getContext("2d");
     o.putImageData(img, 0, 0);
     if (A.debug && A.pt) {
@@ -503,7 +517,7 @@
     else if (chg) showChangeover();
     else if (ended) hideChangeover();
   }
-  function finish() { if (A.bc) { A.bc.stop(); A.bc = null; } A.step = "end"; drawStep(); }
+  function finish() { savePlayers(); if (A.bc) { A.bc.stop(); A.bc = null; } A.step = "end"; drawStep(); }
   /* Cambios hechos desde otro móvil (el del rival o quien apunte) */
   function pullRemote() {
     if (!A || A.step !== "live" || A.busy) return;
@@ -714,6 +728,33 @@
   /* ---------- En la ficha del partido: el Marcador IA, solo para el organizador ---------- */
   SC.sheet((m, id) => (!result(m) && SC.isAdmin() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
     ? `<div class="ail-entry"><button class="btn ball" data-ai-open="${id}">🤖 Marcador IA <small>beta</small></button><span>La IA sigue la bola con la cámara y lleva el marcador. Tú confirmas cuando duda.</span></div>` : ""));
+
+  /* ---------- En la ficha: jugadores (EXPERIMENTAL, solo el administrador hasta validarlo) ----------
+     Metros, velocidad punta y mapa de calor de cada uno, visto desde su propio fondo. */
+  function heatSVG(heat) {
+    const max = Math.max(1, ...heat), L = [];
+    for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) { const v = heat[r * 16 + c] || 0; if (!v) continue;
+      L.push(`<rect x="${c - 2.5}" y="${12 - (r - 4) - 1}" width="1" height="1" fill="#E3FF3B" fill-opacity="${(0.12 + 0.88 * Math.sqrt(v / max)).toFixed(2)}"/>`); }
+    const ln = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${12 - y1}" x2="${x2}" y2="${12 - y2}"/>`;
+    const { W_D: D, W_S: Si, AL: A2, SB: B, NET: N } = V;
+    return `<svg class="pl-heat" viewBox="-2.5 0 16 16" preserveAspectRatio="xMidYMid meet"><rect x="-2.5" y="0" width="16" height="16" fill="#0b1a3f"/>${L.join("")}
+      <g stroke="#fff" stroke-opacity=".7" stroke-width=".08">${ln(0, 0, D, 0)}${ln(0, 0, 0, N)}${ln(D, 0, D, N)}${ln(A2, 0, A2, N)}${ln(A2 + Si, 0, A2 + Si, N)}${ln(A2, B, A2 + Si, B)}${ln(D / 2, B, D / 2, N)}</g>
+      <line x1="-0.9" y1="${12 - N}" x2="${D + 0.9}" y2="${12 - N}" stroke="#fff" stroke-width=".16"/></svg>`;
+  }
+  function plRead(p) {                                         // dónde juega: fondo / red, su izquierda / derecha
+    const h = p.heat || [], tot = h.reduce((x, y) => x + y, 0) || 1; let back = 0, net = 0, left = 0;
+    for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) { const v = h[r * 16 + c] || 0, Y = r - 4 + 0.5, X = c - 2.5 + 0.5;
+      if (Y < 0.5) back += v; if (Y > V.SB + 1) net += v; if (X < V.W_D / 2) left += v; }
+    return { back: Math.round(back / tot * 100), net: Math.round(net / tot * 100), left: Math.round(left / tot * 100) };
+  }
+  SC.sheet((m) => {
+    if (!SC.isAdmin() || !m.pl || !m.pl.p) return "";
+    const rows = ["a", "b"].filter(k => m.pl.p[k]).map(k => { const p = m.pl.p[k], q = plRead(p);
+      return `<div class="pl-row"><div class="pl-txt"><b>${esc(nm(m[k]))}</b>
+        <span>${p.dist >= 1000 ? (p.dist / 1000).toFixed(2) + " km" : Math.round(p.dist) + " m"} recorridos · punta ${Math.round(p.vmax * 3.6)} km/h</span>
+        <small>${q.back} % detrás del fondo · ${q.net} % cerca de la red · ${q.left} % en su lado izquierdo</small></div>${heatSVG(p.heat || [])}</div>`; }).join("");
+    return rows ? `<div class="pl-card"><div class="pl-h"><b>Jugadores</b><small>Prueba · solo lo ves tú · medido con la cámara</small></div>${rows}</div>` : "";
+  });
 
   window.TLCAiLive = { open, close };
 })();

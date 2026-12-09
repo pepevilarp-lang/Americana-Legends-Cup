@@ -41,4 +41,16 @@ t("una sombra que se mueve no es un jugador", () => {
   for (let k = 0; k < 30; k++) tr.push(shade(k), 1500 + k * 100);
   assert.strictEqual(tr.stats().near.seen, 0);
 });
+t("los metros se apuntan a cada jugador aunque cambien de lado", () => {
+  const tr = new PlayerTracker(calib);
+  for (let k = 0; k < 15; k++) tr.push(scene(null), k * 100, { near: "a", far: "b" });
+  for (let k = 0; k <= 30; k++) tr.push(scene(1.5 + 6 * k / 30, -0.5), 1500 + k * 100, { near: "a", far: "b" });   // «a» corre 6 m
+  for (let k = 0; k < 15; k++) tr.push(scene(null), 5000 + k * 100, { near: "b", far: "a" });                       // cambio de lado
+  for (let k = 0; k <= 20; k++) tr.push(scene(7.5 - 4 * k / 20, -0.5), 6600 + k * 100, { near: "b", far: "a" });  // ahora «b» corre 4 m cerca
+  const pp = tr.perPlayer();
+  assert.ok(Math.abs(pp.a.dist - 6) < 1.5, `a: ${pp.a.dist} m`); assert.ok(Math.abs(pp.b.dist - 4) < 1.2, `b: ${pp.b.dist} m`);
+  assert.ok(pp.a.heat.reduce((x, y) => x + y, 0) > 0 && pp.b.heat.reduce((x, y) => x + y, 0) > 0);
+  const m = require("../ai-players.js").merge(pp, { a: { dist: 10, vmax: 9, heat: [] } });
+  assert.strictEqual(m.a.dist, +(pp.a.dist + 10).toFixed(1)); assert.strictEqual(m.a.vmax, 9);
+});
 console.log(`${n} pruebas de jugadores superadas`);

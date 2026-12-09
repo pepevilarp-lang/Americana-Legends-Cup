@@ -1860,3 +1860,10 @@ body.rm-on{overflow:hidden}
 .tc-hud b{letter-spacing:.06em}.tc-hud b.on{background:#E11D48}
 .tc-hud i.ok{color:#4ADE80}.tc-hud i.mid{color:#FBBF24}.tc-hud i.bad{color:#F87171}
 .ail-stage.live .ail-onair{display:none}
+
+/* ---------- Jugadores (experimental, solo admin): metros, velocidad y mapa de calor ---------- */
+.pl-card{margin:10px 0;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.05);border:1px dashed rgba(227,255,59,.35)}
+.pl-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px}.pl-h small{color:var(--muted,#9AA6C3);font-size:12px}
+.pl-row{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid rgba(255,255,255,.08)}.pl-row:first-of-type{border-top:0}
+.pl-txt{flex:1;display:flex;flex-direction:column;gap:2px}.pl-txt span{font-size:14px}.pl-txt small{color:var(--muted,#9AA6C3);font-size:12px}
+.pl-heat{width:92px;height:92px;flex:none;border-radius:8px}

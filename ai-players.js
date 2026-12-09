@@ -25,8 +25,10 @@
       this.heat = { near: new Float32Array(16 * 32), far: new Float32Array(16 * 32) };   // celdas de 1 m: x −2.5…13.5, y −4…28
       this.ref = null; this.swapVotes = 0; this.swaps = [];
     }
-    /* img: {data,width,height} RGBA (cualquier tamaño, se muestrea a 320×180); t: milisegundos */
-    push(img, t) {
+    /* img: {data,width,height} RGBA (cualquier tamaño, se muestrea a 320×180); t: milisegundos;
+       who: { near: "a", far: "b" } (según el marcador) para sumar a cada JUGADOR aunque cambien de lado */
+    push(img, t, who) {
+      this.who = who || null;
       const g = sample(img), n = GW * GH;
       if (!this.bg) { this.bg = Float32Array.from(g.lum); this.bgC = Float32Array.from(g.rgb); this.n = 1; return null; }
       this.n++;
@@ -80,16 +82,20 @@
       if (T.run < 3) { T.anchor = { pos: T.pos.slice(), t }; T.hist = []; }   // aún no es fiable: no suma
       else if (dA >= MIN_MOVE) {                               // se suman tramos de ≥35 cm: el temblor no cuenta
         const v = dA / Math.max(dtA, 1e-3);
-        if (v <= MAX_V) { T.dist += dA; T.path.push([+T.pos[0].toFixed(2), +T.pos[1].toFixed(2)]); }
+        if (v <= MAX_V) { T.dist += dA; T.path.push([+T.pos[0].toFixed(2), +T.pos[1].toFixed(2)]); const P = this.player(s); if (P) P.dist += dA; }
         T.anchor = { pos: T.pos.slice(), t };
       }
       // velocidad punta: lo recorrido en el último segundo (estable aunque la mancha tiemble)
       if (T.run >= 3) T.hist.push([t, T.pos[0], T.pos[1]]); while (T.hist.length && t - T.hist[0][0] > 1200) T.hist.shift();
       const h0 = T.hist[0], span = h0 ? (t - h0[0]) / 1000 : 0;
-      if (h0 && span >= 0.8) { const v = Math.hypot(T.pos[0] - h0[1], T.pos[1] - h0[2]) / span; if (v <= MAX_V) T.vmax = Math.max(T.vmax, v); }
+      if (h0 && span >= 0.8) { const v = Math.hypot(T.pos[0] - h0[1], T.pos[1] - h0[2]) / span; if (v <= MAX_V) { T.vmax = Math.max(T.vmax, v); const P = this.player(s); if (P) P.vmax = Math.max(P.vmax, v); } }
       T.t = t; T.seen++;
       const cx = Math.floor(T.pos[0] + 2.5), cy = Math.floor(T.pos[1] + 4);
       if (cx >= 0 && cx < 16 && cy >= 0 && cy < 32) this.heat[s][cy * 16 + cx]++;
+      // mapa de calor de cada jugador visto desde SU fondo (los dos comparables): celdas de 1 m, x −2,5…13,5, y −4…12
+      const P = this.player(s);
+      if (P && T.run >= 3) { const X = s === "near" ? T.pos[0] : W_D - T.pos[0], Y = s === "near" ? T.pos[1] : LEN - T.pos[1];
+        const hx = Math.floor(X + 2.5), hy = Math.floor(Y + 4); if (hx >= 0 && hx < 16 && hy >= 0 && hy < 16) P.heat[hy * 16 + hx]++; }
       if (T.path.length > 4000) T.path.splice(0, 1000);
     }
     /* Cambio de lado: los colores de las dos mitades aparecen cruzados respecto a los de referencia durante ~3 s */
@@ -105,6 +111,10 @@
       this.swapVotes = crossed < same * 0.6 ? this.swapVotes + 1 : Math.max(0, this.swapVotes - 2);
       if (this.swapVotes >= 20) { this.swaps.push(t); this.ref = { n: this.ref.f, f: this.ref.n }; this.swapVotes = 0; }
     }
+    player(s) { const id = this.who && this.who[s]; if (!id) return null; this.per = this.per || {};
+      return (this.per[id] = this.per[id] || { dist: 0, vmax: 0, heat: new Array(256).fill(0) }); }
+    /* Lo que se guarda en el partido: por jugador, metros, velocidad punta (m/s) y mapa de calor 16×16 */
+    perPlayer() { const o = {}; for (const [id, P] of Object.entries(this.per || {})) o[id] = { dist: +P.dist.toFixed(1), vmax: +P.vmax.toFixed(2), heat: P.heat.slice() }; return o; }
     stats() {
       const r = s => { const T = this.side[s]; return { dist: +T.dist.toFixed(1), vmax: +T.vmax.toFixed(1), seen: T.seen, rejected: T.rej, pos: T.pos && T.pos.map(v => +v.toFixed(2)) }; };
       return { near: r("near"), far: r("far"), swaps: this.swaps.slice(), cuts: this.cuts || 0 };
@@ -144,5 +154,12 @@
     for (const i of b.px) { if (((i / GW) | 0) > top) continue; c[0] += rgb[i * 3]; c[1] += rgb[i * 3 + 1]; c[2] += rgb[i * 3 + 2]; n++; }
     return n >= 6 ? c.map(v => v / n) : null;
   }
-  return { PlayerTracker };
+  /* Suma lo guardado antes (otra sesión del mismo partido) con lo de ahora */
+  function merge(a, b) {
+    const o = {}; for (const id of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+      const x = (a || {})[id] || { dist: 0, vmax: 0, heat: [] }, y = (b || {})[id] || { dist: 0, vmax: 0, heat: [] };
+      o[id] = { dist: +((x.dist || 0) + (y.dist || 0)).toFixed(1), vmax: Math.max(x.vmax || 0, y.vmax || 0), heat: Array.from({ length: 256 }, (_, k) => (x.heat[k] || 0) + (y.heat[k] || 0)) };
+    } return o;
+  }
+  return { PlayerTracker, merge, HEAT: { cols: 16, rows: 16, x0: -2.5, y0: -4 } };
 });
