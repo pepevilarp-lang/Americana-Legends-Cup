@@ -179,4 +179,5 @@ node tests/ai-vision-video.js video.mp4 '[[x,y]|null ×6]'   # visión con víde
 
 ## Jugadores (experimental, solo administrador)
 - `ai-players.js`: fondo aprendido a 320×180 → manchas → pies en metros con la homografía; filtros de pista, tamaño de persona según la distancia y uno por mitad; suavizado, saltos imposibles descartados, mínimo de 35 cm para sumar metros; velocidad punta sobre 1 s; aviso de cambio de lado por el color de la camiseta.
-- Solo se ve en el modo de depuración del administrador. No guarda nada ni toca el marcador. Pendiente de validar con una grabación real con el móvil fijo (los vídeos de prueba tienen la cámara movida o saltos).
+- Solo se ve en el modo de depuración del administrador. No guarda nada ni toca el marcador.
+- Validación con la grabación del partido Ballester–Villar (cámara fija, 140 s, 640×360 a 10 fps): calibración automática 95 %; jugador del fondo bien en 8 de 8 fotogramas revisados; jugador cercano bien en 3 de 5 (fallos: un recogepelotas corriendo por la banda y un «fantasma» donde había estado quieto). Velocidad punta 4,2–4,6 m/s (realista). Sombras y continuidad ya filtradas.
