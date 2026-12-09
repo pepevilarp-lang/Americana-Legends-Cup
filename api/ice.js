@@ -22,8 +22,8 @@ module.exports = async (req, res) => {
       const j = await r.json();
       if (j.iceServers) ice.push(...[].concat(j.iceServers));
     } catch (_) {}
-  } else if (process.env.TURN_URLS) {
-    ice.push({ urls: process.env.TURN_URLS.split(","), username: process.env.TURN_USER || "", credential: process.env.TURN_PASS || "" });
+  } else if (process.env.TURN_URLS && process.env.TURN_USER && process.env.TURN_PASS) {   // p. ej. credencial fija de Metered (Free Trial, sin tarjeta)
+    ice.push({ urls: process.env.TURN_URLS.split(",").map(u => u.trim()).filter(Boolean), username: process.env.TURN_USER, credential: process.env.TURN_PASS });
   }
   res.status(200).json({ iceServers: ice, turn: ice.length > 1 });
 };
