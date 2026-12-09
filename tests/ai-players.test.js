@@ -32,4 +32,13 @@ t("fuera de la pista no es un jugador", () => {
   for (let k = 0; k < 20; k++) tr.push(scene(-6, 5 + k * 0.1), 1500 + k * 100);
   assert.strictEqual(tr.stats().near.seen, 0);
 });
+t("una sombra que se mueve no es un jugador", () => {
+  const tr = new PlayerTracker(calib);
+  const shade = k => { const im = scene(null), d = im.data;
+    for (let y = 250; y < 330; y++) for (let x = 200 + k * 4; x < 260 + k * 4; x++) { const i = (y * w + x) * 4; d[i] = 190 * 0.6; d[i + 1] = 95 * 0.6; d[i + 2] = 60 * 0.6; }
+    return im; };
+  for (let k = 0; k < 15; k++) tr.push(scene(null), k * 100);
+  for (let k = 0; k < 30; k++) tr.push(shade(k), 1500 + k * 100);
+  assert.strictEqual(tr.stats().near.seen, 0);
+});
 console.log(`${n} pruebas de jugadores superadas`);

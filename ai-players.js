@@ -33,22 +33,32 @@
       const fg = new Uint8Array(n), lr = this.n < 30 ? 0.2 : 0.02;
       for (let i = 0; i < n; i++) {
         const d = Math.abs(g.lum[i] - this.bg[i]) + 0.5 * (Math.abs(g.rgb[i * 3] - this.bgC[i * 3]) + Math.abs(g.rgb[i * 3 + 2] - this.bgC[i * 3 + 2])) / 2;
-        fg[i] = d > 28 ? 1 : 0;
+        // sombra: más oscuro que el fondo pero con el mismo color (tierra a la sombra) → no es jugador
+        const r = g.lum[i] / Math.max(1, this.bg[i]);
+        const shadow = r > 0.3 && r < 0.92 && Math.abs(g.rgb[i * 3] / Math.max(1, g.lum[i]) - this.bgC[i * 3] / Math.max(1, this.bg[i])) < 0.18
+          && Math.abs(g.rgb[i * 3 + 2] / Math.max(1, g.lum[i]) - this.bgC[i * 3 + 2] / Math.max(1, this.bg[i])) < 0.18;
+        fg[i] = d > 28 && !shadow ? 1 : 0;
         const a = fg[i] ? lr * 0.15 : lr;                      // lo que se mueve entra muy despacio en el fondo
         this.bg[i] += (g.lum[i] - this.bg[i]) * a; for (let c = 0; c < 3; c++) this.bgC[i * 3 + c] += (g.rgb[i * 3 + c] - this.bgC[i * 3 + c]) * a;
       }
+      // corte o cámara movida: casi toda la imagen «cambia» → se aprende el fondo de nuevo y no se suman metros a través del salto
+      let fgN = 0; for (let i = 0; i < n; i++) fgN += fg[i];
+      if (fgN > n * 0.25) { this.bg = Float32Array.from(g.lum); this.bgC = Float32Array.from(g.rgb); this.n = 1; this.cuts = (this.cuts || 0) + 1;
+        for (const s of ["near", "far"]) Object.assign(this.side[s], { pos: null, raw: null, anchor: null, hist: [] }); return null; }
       if (this.n < 10) return null;                            // el fondo aún no está aprendido
       const blobs = components(close(fg)), sx = img.width / GW, sy = img.height / GH, out = { near: null, far: null };
       for (const b of blobs) {
         if (b.a < 12) continue;
         const fx = (b.x0 + b.x1 + 1) / 2 * sx, fy = (b.y1 + 1) * sy;               // pies, en la imagen original
         const [X, Y] = apply(this.calib.H, fx, fy);
-        if (!(X > -3 && X < W_D + 3 && Y > -6 && Y < LEN + 6)) continue;          // fuera de la pista
+        if (!(X > -2 && X < W_D + 2 && Y > -6 && Y < LEN + 6) || Math.abs(Y - NET) < 1.2) continue;   // fuera de la pista o junto a la red (postes, recogepelotas)
         const ppm = Math.hypot(...sub(apply(this.calib.Hi, X + 0.5, Y), apply(this.calib.Hi, X - 0.5, Y)));   // píxeles por metro ahí
         const hPx = (b.y1 - b.y0 + 1) * sy, wPx = (b.x1 - b.x0 + 1) * sx, exp = 1.75 * ppm;
         if (hPx < 0.35 * exp || hPx > 1.8 * exp || wPx > 2.2 * ppm + 6) continue;  // no tiene tamaño de persona ahí
         const side = Y < NET ? "near" : "far", cand = { X, Y, a: b.a, box: [b.x0 * sx, b.y0 * sy, (b.x1 + 1) * sx, (b.y1 + 1) * sy], col: torso(g.rgb, fg, b) };
-        if (!out[side] || cand.a > out[side].a) out[side] = cand;
+        // continuidad: si ya se le seguía, gana la mancha más cercana a donde estaba; si no, la más grande
+        const last = this.side[side].raw, key = c => last ? -Math.hypot(c.X - last[0], c.Y - last[1]) : c.a;
+        if (!out[side] || key(cand) > key(out[side])) out[side] = cand;
       }
       for (const s of ["near", "far"]) { const p = out[s]; if (p) this.update(s, p, t); }
       this.colorCheck(out, t);
@@ -60,19 +70,21 @@
         const dt = Math.max(1e-3, (t - T.t) / 1000), d = Math.hypot(p.X - T.raw[0], p.Y - T.raw[1]);
         if (d / dt > MAX_V * 1.6 && dt < 1.5) { T.rej++; return; }                   // salto imposible (otra persona, sombra)
       }
+      T.run = T.t && t - T.t < 600 ? (T.run || 0) + 1 : 1;     // fotogramas seguidos con el jugador
       T.raw = [p.X, p.Y];
       T.pos = T.pos ? [T.pos[0] + ALPHA * (p.X - T.pos[0]), T.pos[1] + ALPHA * (p.Y - T.pos[1])] : [p.X, p.Y];
       if (!T.anchor) T.anchor = { pos: T.pos.slice(), t };
       const dA = Math.hypot(T.pos[0] - T.anchor.pos[0], T.pos[1] - T.anchor.pos[1]), dtA = (t - T.anchor.t) / 1000;
-      if (dA >= MIN_MOVE) {                                    // se suman tramos de ≥35 cm: el temblor no cuenta
+      if (T.run < 3) { T.anchor = { pos: T.pos.slice(), t }; T.hist = []; }   // aún no es fiable: no suma
+      else if (dA >= MIN_MOVE) {                               // se suman tramos de ≥35 cm: el temblor no cuenta
         const v = dA / Math.max(dtA, 1e-3);
         if (v <= MAX_V) { T.dist += dA; T.path.push([+T.pos[0].toFixed(2), +T.pos[1].toFixed(2)]); }
         T.anchor = { pos: T.pos.slice(), t };
       }
       // velocidad punta: lo recorrido en el último segundo (estable aunque la mancha tiemble)
-      T.hist.push([t, T.pos[0], T.pos[1]]); while (T.hist.length && t - T.hist[0][0] > 1200) T.hist.shift();
-      const h0 = T.hist[0], span = (t - h0[0]) / 1000;
-      if (span >= 0.8) { const v = Math.hypot(T.pos[0] - h0[1], T.pos[1] - h0[2]) / span; if (v <= MAX_V) T.vmax = Math.max(T.vmax, v); }
+      if (T.run >= 3) T.hist.push([t, T.pos[0], T.pos[1]]); while (T.hist.length && t - T.hist[0][0] > 1200) T.hist.shift();
+      const h0 = T.hist[0], span = h0 ? (t - h0[0]) / 1000 : 0;
+      if (h0 && span >= 0.8) { const v = Math.hypot(T.pos[0] - h0[1], T.pos[1] - h0[2]) / span; if (v <= MAX_V) T.vmax = Math.max(T.vmax, v); }
       T.t = t; T.seen++;
       const cx = Math.floor(T.pos[0] + 2.5), cy = Math.floor(T.pos[1] + 4);
       if (cx >= 0 && cx < 16 && cy >= 0 && cy < 32) this.heat[s][cy * 16 + cx]++;
@@ -93,7 +105,7 @@
     }
     stats() {
       const r = s => { const T = this.side[s]; return { dist: +T.dist.toFixed(1), vmax: +T.vmax.toFixed(1), seen: T.seen, rejected: T.rej, pos: T.pos && T.pos.map(v => +v.toFixed(2)) }; };
-      return { near: r("near"), far: r("far"), swaps: this.swaps.slice() };
+      return { near: r("near"), far: r("far"), swaps: this.swaps.slice(), cuts: this.cuts || 0 };
     }
   }
   function track() { return { pos: null, raw: null, t: 0, anchor: null, dist: 0, vmax: 0, seen: 0, rej: 0, path: [], hist: [] }; }
