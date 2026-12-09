@@ -1824,3 +1824,39 @@ body.rm-on{overflow:hidden}
 .rf-line{margin:10px 2px 0;color:var(--ice);font:700 14px "Inter Tight",system-ui,sans-serif}.rf-line b{color:#fff}
 .mc-big .mc-cta{margin-top:10px;width:100%}
 .rm-setup{display:grid;gap:10px}.rm-setup b{font:900 18px "Inter Tight",system-ui,sans-serif}.rm-setup p{margin:4px 0 0;color:var(--ice);font-size:13.5px}
+
+/* ---------- TLC Camera: «Ready to play?» y barra del directo ---------- */
+.tc{position:relative;width:min(560px,100vw);min-height:100%;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 18px);background:#101624;color:#fff;font-family:"Inter Tight",system-ui,sans-serif}
+#ai-live:has(.tc){align-items:flex-start;background:#0A0F1A}
+.tc-top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.tc-top b{font:900 26px/1 "Inter Tight",system-ui,sans-serif;letter-spacing:-.01em;flex:1}
+.tc-top .ail-x{position:static;order:3}
+.tc-badge{font:800 12px "Inter Tight",system-ui,sans-serif;letter-spacing:.06em;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.08);color:#9AA6C3}
+.tc-badge.on{background:rgba(52,199,89,.16);color:#4ADE80}
+.tc-prev{position:relative;border-radius:18px;overflow:hidden;background:#000;aspect-ratio:16/9}
+.tc-prev canvas{display:block;width:100%;height:100%;object-fit:cover}
+.tc-cam{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.tc-cam:empty{display:none}
+.tc-h{margin:18px 0 6px;font:800 34px/1.05 "Inter Tight",system-ui,sans-serif;letter-spacing:-.02em}
+.tc-sub{margin:0 0 16px;color:#C9D1E4;font-size:15px;line-height:1.4}.tc-sub em{font-style:normal;color:var(--ball)}
+.tc-go{display:block;width:100%;border:0;border-radius:14px;padding:18px 16px;background:#3B63E6;color:#fff;font:800 22px/1 "Inter Tight",system-ui,sans-serif;letter-spacing:.01em;cursor:pointer}
+.tc-go:disabled{opacity:.45}
+.tc-cam .tc-go,.tc-lost .tc-go{width:auto;font-size:17px;padding:14px 20px}
+.tc-foot{display:flex;justify-content:space-between;gap:10px;margin:12px 2px 0;color:#C9D1E4;font-size:13px}
+.tc-chk{margin-top:16px;background:#fff;color:#101624;border-radius:16px;padding:14px 16px}
+.tc-chk b{font-size:16px}
+.tc-chk ul{list-style:none;margin:8px 0 0;padding:0}
+.tc-chk li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #EEF0F5;font-size:15px}
+.tc-chk li:first-child{border-top:0}
+.tc-chk li span{display:flex;flex-direction:column}
+.tc-chk li small{color:#6B7280;font-size:12px;margin-top:2px}
+.tc-chk em{font:800 12px "Inter Tight",system-ui,sans-serif;font-style:normal;letter-spacing:.04em;padding:5px 10px;border-radius:999px;flex:none}
+.tc-chk em.ok{background:#E7F8EC;color:#15803D}.tc-chk em.warn{background:#FFF4DB;color:#B45309}.tc-chk em.wait{background:#F1F3F8;color:#6B7280}
+.tc-note{margin:14px 2px 0;color:#9AA6C3;font-size:13px;line-height:1.45}
+.tc-lost{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:20px;text-align:center;background:rgba(5,11,31,.9)}
+.tc-lost b{font:800 20px "Inter Tight",system-ui,sans-serif}.tc-lost span{color:#C9D1E4;font-size:14px;max-width:340px}
+.tc-hud{position:absolute;right:10px;top:10px;z-index:2;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;max-width:55%;font:700 12px "Inter Tight",system-ui,sans-serif}
+.tc-hud>*{background:rgba(5,11,31,.82);border-radius:999px;padding:5px 10px;font-style:normal;display:flex;align-items:center;gap:6px}
+.tc-hud b{letter-spacing:.06em}.tc-hud b.on{background:#E11D48}
+.tc-hud i.ok{color:#4ADE80}.tc-hud i.mid{color:#FBBF24}.tc-hud i.bad{color:#F87171}
+.ail-stage.live .ail-onair{display:none}
