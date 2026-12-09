@@ -46,7 +46,7 @@
   function close() {
     if (!A) return;
     cancelAnimationFrame(A.raf); if (A.vfc && A.video && A.video.cancelVideoFrameCallback) A.video.cancelVideoFrameCallback(A.vfc);
-    clearInterval(A.syncT); clearInterval(A.hudT); clearInterval(A.chkT); clearTimeout(A.choT); clearTimeout(A.toastT); clearTimeout(A.cueT);
+    clearInterval(A.syncT); clearInterval(A.hudT); clearInterval(A.chkT); clearTimeout(A.choT); if (A.calibWorker) A.calibWorker.terminate(); clearTimeout(A.toastT); clearTimeout(A.cueT);
     if (A.rp) A.rp.close(true);
     if (A.bc) A.bc.stop();
     if (A.stream) A.stream.getTracks().forEach(t => t.stop());
@@ -89,13 +89,21 @@
       return;
     }
     if (s === "calib") {
+      if (A.auto === undefined) return autoFind();
+      if (A.auto === "busy") {
+        A.el.innerHTML = `<div class="ail-stage"><div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas></div>
+          <div class="ail-bar"><div class="ail-calib-t"><small>Calibración automática</small><b>Buscando la pista… deja el móvil quieto</b></div>
+          <div class="ail-row"><button class="btn ghost" data-ail="manual">Marcarla yo</button></div></div></div>`;
+        drawCalib(); return;
+      }
       const c = V.CALIB[A.taps.length], got = A.taps.filter(Boolean).length, cal = A.calib;
-      const msg = c ? `<small>Calibración · punto ${A.taps.length + 1} de ${V.CALIB.length} · ${got} marcados (mínimo 4)</small><b>Toca: ${esc(c.txt)}</b>`
+      const msg = c ? `<small>${A.auto === "fail" && !A.taps.length ? "No la he encontrado sola · " : ""}Calibración · punto ${A.taps.length + 1} de ${V.CALIB.length} · ${got} marcados (mínimo 4)</small><b>Toca: ${esc(c.txt)}</b>`
+        : cal && cal.auto ? `<small>Calibración automática · ${Math.round(cal.cover * 100)} % de las líneas encaja</small><b>¿Encajan las líneas verdes con la pista?</b>`
         : cal ? `<small>Calibración${cal.refined ? ` · ajustada a las líneas (${Math.round(cal.support * 100)} % de línea visible)` : ""}</small><b>¿Encajan las líneas verdes con la pista?</b>`
         : `<small>Calibración</small><b>No encaja: hacen falta 4 puntos bien marcados y no todos en la misma línea. Repite.</b>`;
       A.el.innerHTML = `<div class="ail-stage"><div class="ail-frame"><canvas class="ail-cv" width="${WW}" height="${WH}"></canvas></div>
         <div class="ail-bar"><div class="ail-calib-t">${msg}</div>
-          <div class="ail-row">${A.taps.length ? `<button class="btn ghost" data-ail="redo">Repetir</button>` : `<button class="btn ghost" data-ail="close">Cancelar</button>`}
+          <div class="ail-row">${A.taps.length ? `<button class="btn ghost" data-ail="redo">${cal && cal.auto ? "No, la marco yo" : "Repetir"}</button>` : `<button class="btn ghost" data-ail="close">Cancelar</button>`}
           ${c ? `<button class="btn ghost" data-ail="skip">No se ve, saltar</button>` : ""}
           ${!c && cal ? `<button class="btn ball" data-ail="calib-ok">Sí, encaja</button>` : ""}</div></div></div>`;
       drawCalib(); return;
@@ -245,6 +253,31 @@
   }
 
   /* ---------- Calibración ---------- */
+  /* Calibración sin toques: se busca la pista en un fotograma (en segundo plano) y se comprueba en otro un
+     segundo después (la cámara tiene que estar quieta). Si no sale, se pasa a los toques de siempre. */
+  function autoFind() {
+    A.auto = "busy"; drawStep();
+    const id = (A.autoId = (A.autoId || 0) + 1), done = c => {
+      if (!A || A.autoId !== id || A.auto !== "busy") return;
+      if (!c) { A.auto = "fail"; A.taps = []; A.calib = null; return drawStep(); }
+      setTimeout(() => {                                     // ¿sigue encajando un segundo después?
+        if (!A || A.autoId !== id || A.auto !== "busy") return;
+        const ok = A.isFile || V.checkCalib(c, grab());
+        if (!ok) { A.auto = "fail"; A.taps = []; A.calib = null; return drawStep(); }
+        A.auto = "ok"; A.calib = c; A.taps = V.CALIB.map(() => null); drawStep();
+      }, 1000);
+    };
+    setTimeout(() => {                                       // la cámara tarda un poco en ajustar la luz
+      if (!A || A.autoId !== id) return;
+      const img = grab();
+      try {
+        const w = new Worker("ai-calib-worker.js"); A.calibWorker = w;
+        w.onmessage = e => { w.terminate(); done(e.data); };
+        w.onerror = () => { w.terminate(); done(V.autoCalib(img)); };
+        w.postMessage({ data: img.data, width: img.width, height: img.height });
+      } catch (_) { done(V.autoCalib(img)); }
+    }, A.isFile ? 200 : 900);
+  }
   function grab() { A.wctx.drawImage(A.video, 0, 0, WW, WH); return A.wctx.getImageData(0, 0, WW, WH); }
   function drawCalib() {
     const cv = $(".ail-cv"); if (!cv || !A.video) return; const g = cv.getContext("2d");
@@ -259,7 +292,7 @@
     paint();
     if (A.isFile) A.video.addEventListener("seeked", paint, { once: true });
     cv.onpointerdown = e => {
-      if (A.taps.length >= V.CALIB.length) return;
+      if (A.taps.length >= V.CALIB.length || A.auto === "busy") return;
       const r = cv.getBoundingClientRect();
       A.taps.push([(e.clientX - r.left) * WW / r.width, (e.clientY - r.top) * WH / r.height]); if (navigator.vibrate) navigator.vibrate(8);
       afterTap();
@@ -385,8 +418,17 @@
       // fin del punto: ni bola ni golpes que se oigan (los golpes alargan como mucho hasta 9 s sin ver la bola)
       if (A.rally && t - A.rally.tl > LOST_MS && (t - A.lastHit > 2500 || t - A.rally.tl > 9000)) endRally();
     }
+    // jugadores (EXPERIMENTAL, solo en el modo de depuración del administrador): metros y velocidad punta.
+    // No se guarda nada ni toca el marcador: sirve para medir si funciona en partidos reales.
+    if (A.debug && A.calib && window.TLCPlayers && i % 3 === 0) { A.pt = A.pt || new TLCPlayers.PlayerTracker(A.calib); A.ptOut = A.pt.push(img, t); }
     const cv = $(".ail-cv"); if (!cv) return; const o = cv.getContext("2d");
     o.putImageData(img, 0, 0);
+    if (A.debug && A.pt) {
+      const st = A.pt.stats(), kmh = v => Math.round(v * 3.6);
+      for (const [sd, c] of [["near", "#E3FF3B"], ["far", "#4FB3FF"]]) { const q = A.ptOut && A.ptOut[sd]; if (q) { o.strokeStyle = c; o.lineWidth = 1.5; o.strokeRect(q.box[0], q.box[1], q.box[2] - q.box[0], q.box[3] - q.box[1]); } }
+      o.fillStyle = "rgba(5,11,31,.75)"; o.fillRect(6, WH - 26, 360, 20); o.fillStyle = "#fff"; o.font = "bold 12px sans-serif";
+      o.fillText(`Jugadores (prueba) · cerca ${st.near.dist} m, ${kmh(st.near.vmax)} km/h · lejos ${st.far.dist} m, ${kmh(st.far.vmax)} km/h${st.swaps.length ? " · cambio de lado" : ""}`, 12, WH - 12);
+    }
     if (A.debug) {
       drawCourt(o, "rgba(91,255,122,.55)", 1);
       if (p) A.trail.push(p); A.trail = A.trail.filter(q => i - q[0] < 20);
@@ -650,7 +692,8 @@
     const act = {
       close: () => close(), cam: () => startCam(), recam: () => reCam(),
       golive: () => { cancelAnimationFrame(A.raf); clearInterval(A.chkT); if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; drawStep(); },
-      redo: () => { A.taps = []; A.calib = null; drawStep(); },
+      redo: () => { A.taps = []; A.calib = null; A.auto = "manual"; drawStep(); },
+      manual: () => { A.auto = "manual"; A.taps = []; A.calib = null; drawStep(); },
       skip: () => { A.taps.push(null); afterTap(); },
       "calib-ok": () => { cancelAnimationFrame(A.raf); if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; drawStep(); },
       near: () => { A.near = sd; drawStep(); }, first: () => { A.first = sd; drawStep(); }, start: () => startMatch(),

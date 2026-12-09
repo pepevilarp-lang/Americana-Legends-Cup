@@ -123,4 +123,27 @@ t("sin líneas visibles no se inventa el ajuste", () => {
 t("la bola de verdad sí, el cordaje de la raqueta no (saturación)", () => {
   assert.ok(V.isBall(230, 220, 70)); assert.ok(!V.isBall(205, 190, 160));
 });
+// ---- calibración automática (sin toques): pista sintética en tierra batida, con ruido y un jugador encima ----
+t("calibración automática: encuentra la pista sola y encaja al píxel", () => {
+  const w = 640, h = 360, data = new Uint8ClampedArray(w * h * 4);
+  let seed = 7; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  for (let i = 0; i < w * h; i++) { const n = (rnd() - 0.5) * 24; data[i * 4] = 190 + n; data[i * 4 + 1] = 95 + n / 2; data[i * 4 + 2] = 60 + n / 3; data[i * 4 + 3] = 255; }
+  for (let y = 0; y < 40; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; data[i] = data[i + 1] = data[i + 2] = 70; }   // valla oscura arriba
+  const Hc = [[50, 32, 40], [0, -5.78, 340], [0, 0.1, 1]], P = (x, y) => V.apply(Hc, x, y);
+  for (const [[ax, ay], [bx, by]] of V.courtLines().slice(0, 9)) for (let k = 0; k <= 800; k++) {
+    const [x, y] = P(ax + (bx - ax) * k / 800, ay + (by - ay) * k / 800);
+    for (let dx = 0; dx <= 1; dx++) for (let dy = 0; dy <= 1; dy++) { const X = Math.round(x) + dx, Y = Math.round(y) + dy; if (X < 0 || Y < 40 || X >= w || Y >= h) continue; const i = (Y * w + X) * 4; data[i] = data[i + 1] = data[i + 2] = 235; }
+  }
+  for (let y = 200; y < 300; y++) for (let x = 300; x < 330; x++) { const i = (y * w + x) * 4; data[i] = 30; data[i + 1] = 40; data[i + 2] = 90; }   // un jugador tapando líneas
+  const c = V.autoCalib({ data, width: w, height: h });
+  assert.ok(c && c.auto, "no ha encontrado la pista");
+  const Hi = Hc; let worst = 0;                                             // Hc: metros → píxeles
+  for (const [X, Y] of [[V.AL, 0], [V.AL + V.W_S, 0], [V.AL, V.LEN], [V.AL + V.W_S, V.LEN], [V.W_D / 2, V.SB]]) { const a = V.apply(c.Hi, X, Y), b = V.apply(Hi, X, Y); worst = Math.max(worst, Math.hypot(a[0] - b[0], a[1] - b[1])); }
+  assert.ok(worst < 2, `error ${worst.toFixed(1)} px`);
+});
+t("calibración automática: sin pista no se inventa nada", () => {
+  const w = 640, h = 360, data = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { data[i * 4] = 190; data[i * 4 + 1] = 95; data[i * 4 + 2] = 60; data[i * 4 + 3] = 255; }
+  assert.strictEqual(V.autoCalib({ data, width: w, height: h }), null);
+});
 console.log(n + " pruebas de visión superadas");
