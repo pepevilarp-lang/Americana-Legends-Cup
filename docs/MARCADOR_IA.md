@@ -185,4 +185,4 @@ node tests/ai-vision-video.js video.mp4 '[[x,y]|null ×6]'   # visión con víde
 ### Guardado por partido y ficha (solo administrador)
 - En el modo IA, con la pista calibrada, se apuntan metros, velocidad punta y mapa de calor **por jugador** (el marcador dice quién está en cada mitad, así que sigue bien tras los cambios de lado).
 - Se guarda en el partido en su propio campo `pl` cada minuto, al terminar y al salir, sumando sesiones anteriores. Pasa por `patch()` con `keepsResult`: nunca toca el resultado ni el marcador.
-- En la ficha del partido, tarjeta «Jugadores» solo para el administrador: metros, punta en km/h, % detrás del fondo / cerca de la red / en su lado izquierdo, y mapa de calor visto desde su propio fondo.
+- En la ficha del partido, tarjeta «Mapa de calor» solo para el administrador: pista de tierra a vista de dron (`court-heat.js`, generada en canvas, sin imágenes externas) con el calor de cada jugador en su mitad, metros, punta en km/h y barras de % detrás del fondo / cerca de la red / en su lado izquierdo.

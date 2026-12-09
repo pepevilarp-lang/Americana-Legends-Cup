@@ -731,29 +731,28 @@
 
   /* ---------- En la ficha: jugadores (EXPERIMENTAL, solo el administrador hasta validarlo) ----------
      Metros, velocidad punta y mapa de calor de cada uno, visto desde su propio fondo. */
-  function heatSVG(heat) {
-    const max = Math.max(1, ...heat), L = [];
-    for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) { const v = heat[r * 16 + c] || 0; if (!v) continue;
-      L.push(`<rect x="${c - 2.5}" y="${12 - (r - 4) - 1}" width="1" height="1" fill="#E3FF3B" fill-opacity="${(0.12 + 0.88 * Math.sqrt(v / max)).toFixed(2)}"/>`); }
-    const ln = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${12 - y1}" x2="${x2}" y2="${12 - y2}"/>`;
-    const { W_D: D, W_S: Si, AL: A2, SB: B, NET: N } = V;
-    return `<svg class="pl-heat" viewBox="-2.5 0 16 16" preserveAspectRatio="xMidYMid meet"><rect x="-2.5" y="0" width="16" height="16" fill="#0b1a3f"/>${L.join("")}
-      <g stroke="#fff" stroke-opacity=".7" stroke-width=".08">${ln(0, 0, D, 0)}${ln(0, 0, 0, N)}${ln(D, 0, D, N)}${ln(A2, 0, A2, N)}${ln(A2 + Si, 0, A2 + Si, N)}${ln(A2, B, A2 + Si, B)}${ln(D / 2, B, D / 2, N)}</g>
-      <line x1="-0.9" y1="${12 - N}" x2="${D + 0.9}" y2="${12 - N}" stroke="#fff" stroke-width=".16"/></svg>`;
-  }
   function plRead(p) {                                         // dónde juega: fondo / red, su izquierda / derecha
     const h = p.heat || [], tot = h.reduce((x, y) => x + y, 0) || 1; let back = 0, net = 0, left = 0;
     for (let r = 0; r < 16; r++) for (let c = 0; c < 16; c++) { const v = h[r * 16 + c] || 0, Y = r - 4 + 0.5, X = c - 2.5 + 0.5;
       if (Y < 0.5) back += v; if (Y > V.SB + 1) net += v; if (X < V.W_D / 2) left += v; }
     return { back: Math.round(back / tot * 100), net: Math.round(net / tot * 100), left: Math.round(left / tot * 100) };
   }
-  SC.sheet((m) => {
+  const heatMemo = {};
+  SC.sheet((m, id) => {
     if (!SC.isAdmin() || !m.pl || !m.pl.p) return "";
-    const rows = ["a", "b"].filter(k => m.pl.p[k]).map(k => { const p = m.pl.p[k], q = plRead(p);
-      return `<div class="pl-row"><div class="pl-txt"><b>${esc(nm(m[k]))}</b>
-        <span>${p.dist >= 1000 ? (p.dist / 1000).toFixed(2) + " km" : Math.round(p.dist) + " m"} recorridos · punta ${Math.round(p.vmax * 3.6)} km/h</span>
-        <small>${q.back} % detrás del fondo · ${q.net} % cerca de la red · ${q.left} % en su lado izquierdo</small></div>${heatSVG(p.heat || [])}</div>`; }).join("");
-    return rows ? `<div class="pl-card"><div class="pl-h"><b>Jugadores</b><small>Prueba · solo lo ves tú · medido con la cámara</small></div>${rows}</div>` : "";
+    const pa = m.pl.p.a, pb = m.pl.p.b; if (!pa && !pb) return "";
+    let img = "";
+    if (window.TLCCourtHeat) { const k = id + ":" + m.pl.at; img = heatMemo[k] || (heatMemo[k] = TLCCourtHeat.render({ left: pa && pa.heat, right: pb && pb.heat })); }
+    const col1 = k => { const p = m.pl.p[k]; if (!p) return `<div class="pl-col"></div>`; const q = plRead(p);
+      return `<div class="pl-col"><b style="--c:${col(m[k])}">${esc(nm(m[k]))}</b>
+        <div class="pl-big">${p.dist >= 1000 ? (p.dist / 1000).toFixed(2) + "<small> km</small>" : Math.round(p.dist) + "<small> m</small>"}</div>
+        <div class="pl-sub">punta <b>${Math.round(p.vmax * 3.6)} km/h</b></div>
+        <div class="pl-bars">${[["Detrás del fondo", q.back], ["Cerca de la red", q.net], ["Su lado izquierdo", q.left]].map(([t, v]) =>
+          `<div class="pl-bar"><span>${t}</span><em>${v} %</em><i style="--v:${v}%"></i></div>`).join("")}</div></div>`; };
+    return `<div class="pl-card"><div class="pl-h"><b>Mapa de calor</b><small>Prueba · solo lo ves tú</small></div>
+      ${img ? `<div class="pl-court"><img src="${img}" alt="Mapa de calor de la pista"><span class="pl-n l">${esc(nm(m.a))}</span><span class="pl-n r">${esc(nm(m.b))}</span></div>
+      <div class="pl-legend"><span>menos tiempo</span><i></i><span>más tiempo</span></div>` : ""}
+      <div class="pl-cols">${col1("a")}${col1("b")}</div></div>`;
   });
 
   window.TLCAiLive = { open, close };
