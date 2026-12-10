@@ -1,9 +1,10 @@
 /* =====================================================================
    TLC LIVE — retransmisión, Match Center y repeticiones (apagadas: REPLAYS)
    ---------------------------------------------------------------------
-   · Vídeo: WebRTC de móvil a móvil. El móvil que graba envía la imagen a
-     cada espectador (hasta MAX_VIEWERS). Sin servidor de vídeo: gratis.
-     Para más espectadores haría falta un SFU (ver docs/TLC_LIVE.md).
+   · Vídeo: por LiveKit (SFU, plan gratuito sin tarjeta): el móvil que graba
+     sube la imagen UNA vez y el servidor la reparte (api/lk-token.js da los
+     tokens y limita espectadores). Si LiveKit no está disponible, vuelve al
+     WebRTC de móvil a móvil de antes (hasta MAX_VIEWERS). Ver docs/TLC_LIVE.md.
    · Señalización: dentro del propio partido en Firestore (m.live), que solo
      leen los miembros de la liga. Una oferta y una respuesta por espectador.
    · Marcador y estadísticas: del marcador compartido (tlc-score.js).
@@ -40,6 +41,31 @@
     });
   }
 
+  /* ---------- LiveKit (SFU): el móvil que graba sube el vídeo UNA vez y el servidor lo reparte ----------
+     La librería (vendor/livekit-client.umd.js, 655 KB) solo se descarga al emitir o al entrar a ver un directo.
+     Si algo falla (sin variables, sin red, tope de espectadores) la app vuelve sola al directo móvil a móvil de antes.
+     live.sfu en el partido: "pending" (el emisor lo está preparando) · "off" (móvil a móvil) · nombre de la sala (LiveKit) */
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  let LKP = null;
+  function lkLib() {
+    if (window.LivekitClient) return Promise.resolve(window.LivekitClient);
+    return LKP || (LKP = new Promise((ok, ko) => {
+      const s = document.createElement("script"); s.src = "vendor/livekit-client.umd.js";
+      s.onload = () => (window.LivekitClient ? ok(window.LivekitClient) : (LKP = null, ko(new Error("librería sin cargar"))));
+      s.onerror = () => { LKP = null; s.remove(); ko(new Error("no se pudo descargar la librería")); };
+      document.head.appendChild(s);
+    }));
+  }
+  async function lkToken(mid, role) {
+    const u = window.firebase && firebase.auth && firebase.auth().currentUser;
+    if (!u) throw Object.assign(new Error("sin sesión"), { kind: "auth" });
+    const r = await fetch("/api/lk-token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken: await u.getIdToken(), mid, role: role || "view" }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw Object.assign(new Error(j.error || "HTTP " + r.status), { kind: j.error || "http", status: r.status, max: j.max });
+    return j;
+  }
+  const sfuRoom = L => (L && L.sfu && L.sfu !== "off" && L.sfu !== "pending" ? L.sfu : "");
+
   /* =================================================================
      EMISOR (el móvil que graba)
      ================================================================= */
@@ -47,14 +73,14 @@
     if (!canCast()) return null;                          // última barrera: sin permiso no se emite aunque la pantalla lo deje abrir
     { const L0 = (getMatch(mid) || {}).live; if (L0 && L0.on && L0.host && L0.host !== (S && S.me) && now() - (L0.beat || 0) < 30000) { if (typeof toast === "function") toast("Ya está emitiendo " + nm(L0.host)); return null; } }   // no pisar una emisión en marcha
     let stream = stream0;                                 // se puede cambiar (cámara reanudada) sin cortar a los que miran
-    const H = { mid, peers: {}, refused: new Set(), clips: [], started: now(), stopped: false };
+    const H = { mid, peers: {}, refused: new Set(), clips: [], started: now(), stopped: false, mode: "pending", state: "connecting", vtrack: stream0.getVideoTracks()[0] || null };   // mode: pending → sfu (LiveKit) o mesh (móvil a móvil)
     const m0 = getMatch(mid);
-    SC().patch(mid, cur => ({ ...cur, live: { on: true, host: (S && S.me) || "", started: H.started, beat: now(), viewers: 0, offers: {}, answers: {}, thumb: "" } }));
+    SC().patch(mid, cur => ({ ...cur, live: { on: true, host: (S && S.me) || "", started: H.started, beat: now(), viewers: 0, offers: {}, answers: {}, thumb: "", sfu: "pending" } }));
     if (window.Push && Push.notify && m0) {
       try { Push.notify({ title: `🔴 TLC LIVE · ${nm(m0.a)} vs ${nm(m0.b)}`, body: "Se está jugando ahora. Toca para verlo en directo.", url: `./#live-${mid}`, tag: `live-${mid}` }); } catch (_) {}
     }
     const real = () => Object.values(H.peers);
-    const count = () => real().filter(p => p.ok).length;
+    const count = () => (H.mode === "sfu" && H.room ? [...H.room.remoteParticipants.values()].filter(p => String(p.identity).startsWith("v-")).length : real().filter(p => p.ok).length);
     const report = () => { const n = count(); if (opts.onViewers) opts.onViewers(n); setLive(mid, L => ({ ...L, viewers: n, beat: now() })); };
     const forget = vid => setLive(mid, L => { const o = { ...(L.offers || {}) }, a = { ...(L.answers || {}) }; delete o[vid]; delete a[vid]; return { ...L, offers: o, answers: a }; });
 
@@ -101,7 +127,7 @@
     function onMsg(P, ev) { try { const j = JSON.parse(ev.data); if (j.type === "get") sendFrames(P, j.id); } catch (_) {} }
 
     H.poll = setInterval(() => {
-      if (H.stopped) return;
+      if (H.stopped || H.mode !== "mesh") return;                                     // en LiveKit (o mientras se decide) no se atienden ofertas de móvil a móvil
       const L = (Store.matches[mid] || {}).live || {}, offs = L.offers || {};
       for (const [vid, off] of Object.entries(offs)) {
         if (H.peers[vid] || H.refused.has(vid) || !off || !off.sdp) continue;
@@ -121,6 +147,8 @@
     H.addClip = c => { H.clips.push(c); while (H.clips.length > 40) H.clips.shift(); real().forEach(P => sendJSON(P, { type: "clip", clip: meta(c) })); };
     H.stop = () => {
       if (H.stopped) return; H.stopped = true; clearInterval(H.poll); clearInterval(H.beat);
+      window.removeEventListener("online", H.onOnline);
+      try { H.room && H.room.disconnect(); } catch (_) {} H.room = null;
       Object.keys(H.peers).forEach(vid => { const P = H.peers[vid]; delete H.peers[vid]; try { P.pc.close(); } catch (_) {} });
       setLive(mid, L => ({ ...L, on: false, ended: now(), viewers: 0, offers: {}, answers: {} }));
     };
@@ -128,12 +156,62 @@
     H.connecting = () => real().filter(p => !p.ok).length;
     // la cámara se paró (llamada, Siri…) y se ha vuelto a abrir: se cambia la imagen en cada espectador sin reconectar
     H.replace = ns => {
-      stream = ns;
+      stream = ns; H.vtrack = ns.getVideoTracks()[0] || H.vtrack;
+      if (H.lkv && H.vtrack) H.lkv.replaceTrack(H.vtrack, true).catch(e => console.warn("directo", e));
       real().forEach(P => P.pc.getSenders().forEach(snd => {
         const kind = snd.track ? snd.track.kind : "video", t = ns.getTracks().find(x => x.kind === kind);
         if (t) snd.replaceTrack(t).catch(e => console.warn("directo", e));
       }));
     };
+    /* ---- LiveKit: se sube una sola vez; con reconexión por estados (conectando → en directo → reconectando → esperando red) ---- */
+    const setState = st => { if (H.state !== st) { H.state = st; if (opts.onState) opts.onState(st); } };
+    const bitrate = (opts.scale || 1) > 1 ? 700000 : 1200000;
+    async function publish(LK) {
+      if (!H.vtrack) throw new Error("sin imagen");
+      const go = videoCodec => H.room.localParticipant.publishTrack(H.vtrack, { name: "cam", source: LK.Track.Source.Camera, simulcast: true, videoCodec, videoEncoding: { maxBitrate: bitrate, maxFramerate: 25 } });
+      let pub; try { pub = await go("h264"); } catch (e) { console.warn("directo: H.264 no disponible, pruebo VP8", e.message || e); pub = await go("vp8"); }   // H.264 gasta menos batería en iPhone
+      H.lkv = pub.track;
+    }
+    function toMesh(why) {                                   // respaldo: el directo de antes (móvil a móvil, hasta MAX_VIEWERS)
+      if (H.stopped || H.mode === "mesh") return;
+      console.warn("directo: LiveKit no disponible, vuelvo a móvil a móvil —", why && (why.message || why));
+      H.mode = "mesh"; H.lkv = null; try { H.room && H.room.disconnect(); } catch (_) {} H.room = null;
+      setState("live");
+      setLive(mid, L => ({ ...L, sfu: "off" }));
+      if (typeof toast === "function") toast(`Servidor de vídeo no disponible: emito móvil a móvil (máx. ${MAX_VIEWERS} espectadores)`);
+    }
+    async function reconnectSFU(LK) {
+      if (H.rc || H.stopped) return; H.rc = true; setState("reconnecting");
+      for (let n = 1; !H.stopped && H.mode === "sfu"; n++) {
+        if (n > 8) { H.rc = false; return toMesh("no reconecta"); }
+        await sleep(Math.min(12000, 800 * 2 ** Math.min(n, 4)));
+        if (H.stopped || H.mode !== "sfu") break;
+        if (navigator.onLine === false) { setState("waitingForNetwork"); n--; continue; }
+        try { const T = await lkToken(mid, "host"); await H.room.connect(T.url, T.token, { autoSubscribe: false }); await publish(LK); setState("live"); report(); break; }
+        catch (e) { console.warn("directo: reconexión", n, e.message || e); }
+      }
+      H.rc = false;
+    }
+    (async () => {
+      let T, LK;
+      try { T = await lkToken(mid, "host"); LK = await lkLib(); } catch (e) { return toMesh(e); }
+      if (H.stopped) return;
+      try {
+        const room = H.room = new LK.Room({ adaptiveStream: false, dynacast: true });
+        const RE = LK.RoomEvent;
+        room.on(RE.ParticipantConnected, report).on(RE.ParticipantDisconnected, report);
+        room.on(RE.Reconnecting, () => setState("reconnecting")).on(RE.Reconnected, () => { setState("live"); report(); });
+        room.on(RE.Disconnected, () => { if (!H.stopped && H.mode === "sfu" && H.room === room) reconnectSFU(LK); });
+        await room.connect(T.url, T.token, { autoSubscribe: false });
+        await publish(LK);
+      } catch (e) { return toMesh(e); }
+      if (H.stopped) { try { H.room && H.room.disconnect(); } catch (_) {} return; }
+      H.mode = "sfu"; setState("live");
+      Object.keys(H.peers).forEach(vid => { const P = H.peers[vid]; delete H.peers[vid]; try { P.pc.close(); } catch (_) {} });   // los que ya se habían colado por móvil a móvil reconectan por el servidor
+      await setLive(mid, L => ({ ...L, sfu: T.room, offers: {}, answers: {} }));
+      H.onOnline = () => { if (H.mode === "sfu" && H.room && H.room.state === "disconnected") reconnectSFU(LK); };
+      window.addEventListener("online", H.onOnline);
+    })();
     return H;
   }
 
@@ -233,7 +311,9 @@
     put(".mc-ovl", `${rev}|${m.status}`, () => overlayHTML(m));
     put(".mc-novid", `${on}|${done}|${m.status}|${MC.status}`, () => `<div><b>${esc(nm(m.a))} <em>vs</em> ${esc(nm(m.b))}</b><span>${done ? "Partido terminado" : on ? (PHASE[MC.status] || PHASE.connecting) + (["noanswer", "blocked", "lost"].includes(MC.status) ? `<button class="mc-retry" data-mc="retry">Reintentar ahora</button>` : "") : m.status === "live" ? "Sin cámara: marcador en directo" : "Aún no ha empezado la emisión"}</span></div>`);
     $(".mc-novid").hidden = on && MC.status === "connected";
-    const conn = { full: `Directo lleno (${MAX_VIEWERS}/${MAX_VIEWERS}). Lo vuelvo a intentar en un momento.` }[MC.status] || "";
+    const cap = MC.max || MAX_VIEWERS, conn = { full: `Directo lleno (${cap}/${cap}). Lo vuelvo a intentar en un momento.` }[MC.status] || "";
+    // si el emisor cambia de servidor a móvil a móvil (o al revés), el espectador cambia con él
+    if (on && MC.status !== "off" && MC.status !== "paused") { const sr = sfuRoom(L); if ((MC.room && !sr && L.sfu === "off") || (MC.pc && sr)) { hangup(); MC.status = "connecting"; setTimeout(connect, 0); } }
     $(".mc-conn").textContent = conn; $(".mc-conn").hidden = !on || !conn;
     const body = { live: liveTab, stats: () => (window.TLCStats ? TLCStats.html(m, m.ai) : ""), replays: replaysTab, info: infoTab }[MC.tab];
     put(".mc-body", `${MC.tab}|${rev}|${MC.order.length}|${on}|${done}|${MC.v || 0}`, () => body(m));
@@ -262,7 +342,7 @@
       <dl class="mc-dl"><dt>Competición</dt><dd>Legends Cup · ${m.playoff ? esc(PO_LABEL[m.id] || "Playoff") : "Jornada " + m.j} · individuales</dd>
       ${m.date ? `<dt>Día</dt><dd>${esc(fmtDay(m.date))}${m.time ? " · " + esc(m.time) : ""}</dd>` : ""}${m.court ? `<dt>Pista</dt><dd>${esc(m.court)}</dd>` : ""}
       ${L.host ? `<dt>Emite</dt><dd>${esc(nm(L.host))}</dd>` : ""}${SC().refName && SC().refName(m) ? `<dt>Árbitro</dt><dd>${esc(SC().refName(m))}</dd>` : ""}${L.started ? `<dt>Empezó</dt><dd>${new Date(L.started).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</dd>` : ""}
-      <dt>Quién puede verlo</dt><dd>Solo los jugadores de la liga con su cuenta. El vídeo va directo del móvil que graba al tuyo y no se guarda en ningún servidor.</dd></dl>`;
+      <dt>Quién puede verlo</dt><dd>Solo los jugadores de la liga con su cuenta. ${sfuRoom(L) ? "El vídeo pasa por un servidor de vídeo en Frankfurt (LiveKit) que lo reparte a cada espectador; no se graba ni se guarda." : "El vídeo va directo del móvil que graba al tuyo y no se guarda en ningún servidor."}</dd></dl>`;
   }
 
   /* ---------- Conexión del espectador ----------
@@ -275,12 +355,47 @@
     blocked: "Vuestras redes no dejan conectar los móviles directamente (pasa a menudo con datos móviles). Probad con el wifi del club. Lo sigo intentando…",
     lost: "Se ha perdido la señal. Reconectando…",
     full: "Directo lleno. Lo vuelvo a intentar en un momento.",
+    paused: "Pausado para no gastar datos. Vuelve a la app y sigue solo.",
   };
-  function hangup() { if (!MC) return; clearInterval(MC.wait); try { MC.pc && MC.pc.close(); } catch (_) {} MC.pc = null; MC.dc = null; }
+  function hangup() { if (!MC) return; clearInterval(MC.wait); clearTimeout(MC.hideT); try { MC.pc && MC.pc.close(); } catch (_) {} MC.pc = null; MC.dc = null; const rm = MC.room; MC.room = null; try { rm && rm.disconnect(); } catch (_) {} }
+  /* Espectador por LiveKit: el servidor reparte el vídeo; la calidad se adapta sola al tamaño de la pantalla */
+  async function connectSFU(mid) {
+    const mine = MC, cid = MC.cid = rid();
+    hangup(); if (MC.status !== "lost") MC.status = "connecting"; paint();
+    const alive = () => MC === mine && MC.cid === cid;
+    let T, LK;
+    try { T = await lkToken(mid); LK = await lkLib(); }
+    catch (e) {
+      if (!alive()) return;
+      if (e.kind === "full") { MC.status = "full"; MC.max = e.max; paint(); clearTimeout(MC.retryT); MC.retryT = setTimeout(connect, 20000); return; }
+      console.warn("directo", e.message || e); return retry();
+    }
+    if (!alive()) return;
+    const room = MC.room = new LK.Room({ adaptiveStream: true, dynacast: true }), RE = LK.RoomEvent;
+    room.on(RE.TrackSubscribed, track => {
+      if (!alive() || track.kind !== "video") return;
+      const v = MC.el.querySelector(".mc-video"); if (v) { track.attach(v); v.play().catch(() => {}); }
+      MC.status = "connected"; MC.tries = 0; paint();
+    });
+    room.on(RE.TrackUnsubscribed, track => { if (alive() && track.kind === "video") { MC.status = "answered"; paint(); } });   // el emisor se ha reconectado: vuelve en unos segundos
+    room.on(RE.Reconnecting, () => { if (alive()) { MC.status = "lost"; paint(); } });
+    room.on(RE.Reconnected, () => { if (alive() && MC.status === "lost") { MC.status = "answered"; paint(); } });
+    room.on(RE.Disconnected, () => { if (alive() && MC.room === room) { MC.room = null; MC.status = "lost"; paint(); retry("lost"); } });
+    try { await room.connect(T.url, T.token, { autoSubscribe: true }); }
+    catch (e) { if (alive()) { console.warn("directo", e.message || e); try { room.disconnect(); } catch (_) {} MC.room = null; retry("lost"); } return; }
+    if (!alive()) { try { room.disconnect(); } catch (_) {} return; }
+    if (MC.status !== "connected") { MC.status = "answered"; paint(); }
+  }
   async function connect() {
     if (!MC) return;
     const mid = MC.mid;
     if (!liveOn(getMatch(mid))) { MC.status = "off"; return; }
+    { // ¿el emisor usa el servidor de vídeo (LiveKit) o va móvil a móvil? «pending» = lo está decidiendo (se espera un momento)
+      const L = getMatch(mid).live || {};
+      if (L.sfu === "pending") { MC.pend0 = MC.pend0 || now(); if (now() - MC.pend0 < 12000) { hangup(); MC.status = "connecting"; paint(); clearTimeout(MC.retryT); MC.retryT = setTimeout(connect, 900); return; } }
+      MC.pend0 = 0;
+      if (sfuRoom(L)) return connectSFU(mid);
+    }
     hangup(); if (!["noanswer", "blocked", "lost"].includes(MC.status)) MC.status = "connecting"; const vid = MC.vid = rid();
     try {
       const pc = MC.pc = new RTCPeerConnection({ iceServers: await ice() });
@@ -348,6 +463,13 @@
     MC.dc.send(JSON.stringify({ type: "get", id }));
   }
   function play(c) { playClip(MC.el.querySelector(".mc-rp"), { ...c, frames: c.frames.filter(Boolean) }); MC.el.querySelector(".mc-stage").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+
+  // app oculta más de 60 s: se corta el vídeo (cada minuto conectado gasta del plan gratuito) y se reanuda al volver
+  document.addEventListener("visibilitychange", () => {
+    if (!MC) return;
+    if (document.hidden) { clearTimeout(MC.hideT); MC.hideT = setTimeout(() => { if (MC && document.hidden && MC.status === "connected") { hangup(); MC.status = "paused"; paint(); } }, 60000); }
+    else { clearTimeout(MC.hideT); if (MC.status === "paused") { MC.status = "connecting"; MC.tries = 0; paint(); connect(); } }
+  });
 
   document.addEventListener("click", e => {
     const t = e.target.closest && e.target.closest("[data-mc],[data-mc-tab],[data-mc-clip],[data-tlc-watch],[data-tlc-cast]"); if (!t) return;
