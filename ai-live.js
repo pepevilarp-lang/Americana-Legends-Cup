@@ -29,13 +29,14 @@
 
   const $ = s => A && A.el.querySelector(s);
   const nmS = side => nm(A.m[side]);
+  const team = () => SC.isAdmin() || !!(window.TLCLive && TLCLive.canCast && TLCLive.canCast());   // organizador + LIVE_TEAM
   const statsHTML = () => TLCStats.html(A.m, (Store.matches[A.mid] || {}).ai || { st: A.st });
 
   /* ---------- Abrir / cerrar ---------- */
   function open(mid, opt = {}) {
     const m = getMatch(mid); if (!m || !m.a || !m.b) return;
-    if (!SC.isAdmin()) return toast("De momento solo el organizador puede retransmitir");   // retransmitir y la IA: solo el organizador
-    const ai = opt.ai !== false;
+    if (!team()) return toast("De momento solo pueden retransmitir el organizador y quien él autorice");
+    const ai = opt.ai !== false;                          // equipo del directo: retransmitir y Marcador IA
     close();
     const el = document.createElement("div"); el.id = "ai-live"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", ai ? "Marcador IA" : "Retransmitir el partido");
     document.body.appendChild(el); document.body.classList.add("ai-on");
@@ -727,7 +728,7 @@
   });
 
   /* ---------- En la ficha del partido: el Marcador IA, solo para el organizador ---------- */
-  SC.sheet((m, id) => (!result(m) && SC.isAdmin() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
+  SC.sheet((m, id) => (!result(m) && team() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
     ? `<div class="ail-entry"><button class="btn ball" data-ai-open="${id}">🤖 Marcador IA <small>beta</small></button><span>La IA sigue la bola con la cámara y lleva el marcador. Tú confirmas cuando duda.</span></div>` : ""));
 
   /* ---------- En la ficha: jugadores (EXPERIMENTAL, solo el administrador hasta validarlo) ----------
@@ -740,7 +741,7 @@
   }
   const heatMemo = {};
   SC.sheet((m, id) => {
-    if (!SC.isAdmin() || !m.pl || !m.pl.p) return "";
+    if (!team() || !m.pl || !m.pl.p) return "";
     const pa = m.pl.p.a, pb = m.pl.p.b; if (!pa && !pb) return "";
     let img = "";
     if (window.TLCCourtHeat) { const k = id + ":" + m.pl.at; img = heatMemo[k] || (heatMemo[k] = TLCCourtHeat.render({ left: pa && pa.heat, right: pb && pb.heat })); }
@@ -750,7 +751,7 @@
         <div class="pl-sub">punta <b>${Math.round(p.vmax * 3.6)} km/h</b></div>
         <div class="pl-bars">${[["Detrás del fondo", q.back], ["Cerca de la red", q.net], ["Su lado izquierdo", q.left]].map(([t, v]) =>
           `<div class="pl-bar"><span>${t}</span><em>${v} %</em><i style="--v:${v}%"></i></div>`).join("")}</div></div>`; };
-    return `<div class="pl-card"><div class="pl-h"><b>Mapa de calor</b><small>Prueba · solo lo ves tú</small></div>
+    return `<div class="pl-card"><div class="pl-h"><b>Mapa de calor</b><small>Prueba · solo lo ve el equipo del directo</small></div>
       ${img ? `<div class="pl-court"><img src="${img}" alt="Mapa de calor de la pista"><span class="pl-n l">${esc(nm(m.a))}</span><span class="pl-n r">${esc(nm(m.b))}</span></div>
       <div class="pl-legend"><span>menos tiempo</span><i></i><span>más tiempo</span></div>` : ""}
       <div class="pl-cols">${col1("a")}${col1("b")}</div></div>`;

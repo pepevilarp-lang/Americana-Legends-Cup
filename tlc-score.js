@@ -110,7 +110,9 @@
   const me = () => (typeof S !== "undefined" && S.me) || "";
   const isRef = m => !!(m && m.ref && m.ref.id && m.ref.id === me());
   const refName = m => (m && m.ref && m.ref.id ? nm(m.ref.id) : "");
-  const canScore = m => isAdmin() || plays(m) || isRef(m);
+  // equipo del directo (LIGA_CONFIG.LIVE_TEAM): como el organizador para llevar el marcador de cualquier partido
+  const inTeam = () => typeof S !== "undefined" && !!S.me && ((window.LIGA_CONFIG || {}).LIVE_TEAM || []).includes(S.me);
+  const canScore = m => isAdmin() || inTeam() || plays(m) || isRef(m);
   async function claimRef(mid) { const id = me(); if (!id) return null; return patch(mid, cur => ({ ...cur, ref: { id, at: Date.now() } })); }
   async function dropRef(mid) { const id = me(); return patch(mid, cur => (cur.ref && cur.ref.id === id ? { ...cur, ref: null } : null)); }
   /* Empezar a llevar un partido que nadie ha empezado (sin cámara): marcador a 0-0 y tú de árbitro */
