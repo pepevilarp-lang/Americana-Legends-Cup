@@ -27,4 +27,4 @@
 - Fuera del MVP (ver `ARQUITECTURA_TLC_CAMERA.md` en el proyecto): grabación y buffer, servidor de vídeo, IA en servidor, app nativa.
 
 ## Quién puede retransmitir
-- **Equipo del directo: el organizador y quien esté en `LIVE_TEAM` de `config.js`** (ahora: Pepe y Álvaro). Pueden «📡 Retransmitir», usar el «🤖 Marcador IA» y ver el seguimiento de jugadores y el mapa de calor. No da otros poderes de organizador. Abrir la cámara sin permiso se rechaza. Ver el directo, el aviso y el árbitro siguen siendo para todos.
+- **Equipo del directo: el organizador y quien esté en `LIVE_TEAM` de `config.js`** (ahora: solo Pepe). Pueden «📡 Retransmitir», usar el «🤖 Marcador IA» y ver el seguimiento de jugadores y el mapa de calor. No da otros poderes de organizador. Abrir la cámara sin permiso se rechaza. Ver el directo, el aviso y el árbitro siguen siendo para todos.
