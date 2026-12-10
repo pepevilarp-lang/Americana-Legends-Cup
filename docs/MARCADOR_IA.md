@@ -186,3 +186,13 @@ node tests/ai-vision-video.js video.mp4 '[[x,y]|null ×6]'   # visión con víde
 - En el modo IA, con la pista calibrada, se apuntan metros, velocidad punta y mapa de calor **por jugador** (el marcador dice quién está en cada mitad, así que sigue bien tras los cambios de lado).
 - Se guarda en el partido en su propio campo `pl` cada minuto, al terminar y al salir, sumando sesiones anteriores. Pasa por `patch()` con `keepsResult`: nunca toca el resultado ni el marcador.
 - En la ficha del partido, tarjeta «Mapa de calor» solo para el administrador: pista de tierra a vista de dron (`court-heat.js`, generada en canvas, sin imágenes externas) con el calor de cada jugador en su mitad, metros, punta en km/h y barras de % detrás del fondo / cerca de la red / en su lado izquierdo.
+
+## Marcador del árbitro (mando) — como un juez de silla
+- **Arriba, el marcador cantado** (`R.call`): primero el que saca («30-15», «0-15»), «Quince iguales», «Iguales», «Ventaja Pepe», «Tie-break · 3-2 Pepe»; y «Bola de break/juego/set/partido».
+- **Quién saca y desde dónde** (`R.serveInfo`): «Saca Eduardo · desde la izquierda»; en el tie-break, cuántos puntos le quedan sacando.
+- **Lo que acaba de pasar** (`R.events`): «Juego Pepe · rotura · 3-2 Pepe», «Cambio de lado», «Set para Pepe · 6-4», «6-6: tie-break a 7…», «1-1 en sets: super tie-break a 10…», «Juego, set y partido», «Doble falta de…», «Ace de…».
+- **Solo cinco opciones** (decisión de Pepe): saque → **Ace** / **Doble falta** (un toque); punto → **Punto X**; y, opcional, «¿cómo ganó X el punto?» → **Winner** / **Error forzado** / **Error no forzado** (el error es de quien pierde el punto). Se quitan Falta suelta, Let, Fuera y Red.
+- **Estadísticas**: nueva sección «Cómo acabaron los puntos» (winners, errores no forzados y forzados por jugador). «1.er saque dentro» solo aparece si hay faltas sueltas (las de la IA).
+- **Deshacer dice qué deshace** («↩ Deshacer: punto Pepe»).
+- **Cola de toques**: cada toque se ve al momento («guardando…») y se guarda en orden; tocar rápido o con poca cobertura no pierde puntos (24 toques a 60 ms → 24 puntos). Si otro móvil cambia el marcador en medio, se para y avisa de cuántos toques no se apuntaron.
+- **Cantar el marcador** (opcional, botón en el mando): la voz del propio móvil dice el marcador y los avisos. Gratis.

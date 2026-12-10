@@ -60,10 +60,22 @@
       <div class="vz-bar"><i style="width:${(A / tot) * 100}%;--c:${col(m.a)}"></i><i style="width:${(B / tot) * 100}%;--c:${col(m.b)}"></i></div></div>`;
   }
   const section = (title, rows) => (rows.join("") ? `<section class="vz-sec"><h4>${title}</h4>${rows.join("")}</section>` : "");
+  /* Winners y errores apuntados por el árbitro o los jugadores tras cada punto («¿cómo ganó el punto?»).
+     El error es de quien PIERDE el punto. Solo cuenta si el punto sigue siendo de quien se dijo (por si se deshizo). */
+  function howEnded(ai) {
+    const o = { n: 0, a: { winner: 0, ef: 0, enf: 0 }, b: { winner: 0, ef: 0, enf: 0 } }, last = {};
+    for (const e of ai.log || []) if (e && e.how === "detalle" && e.n && ["winner", "ef", "enf"].includes(e.end)) last[e.n] = e;
+    for (const e of Object.values(last)) {
+      const w = (ai.pts || [])[e.n - 1]; if (!w || w[0] !== e.w || e.n > ai.st.n) continue;
+      const lo = e.w === "a" ? "b" : "a"; if (e.end === "winner") o[e.w].winner++; else o[lo][e.end]++; o.n++;
+    }
+    return o;
+  }
   function html(m, ai) {
     if (!ai || !ai.st || !ai.st.n) return `<p class="vz-empty">Aún no hay puntos apuntados.</p>`;
     const st = ai.st, a = st.stats.a, b = st.stats.b, ps = pressure(ai), sets = perSet(ai);
-    const faults = a.s1 > a.s1In || b.s1 > b.s1In || a.df || b.df, B = (...x) => bar(m, ...x);
+    // 1.er saque solo si se han apuntado faltas sueltas (la IA o el marcador antiguo); una doble falta suma una de 1.er saque
+    const faults = (a.s1 - a.s1In) - a.df > 0 || (b.s1 - b.s1In) - b.df > 0, B = (...x) => bar(m, ...x), how = howEnded(ai);
     const head = `<div class="vz-head"><div style="--c:${col(m.a)}"><img src="${IMG(m.a)}" alt=""><b>${esc(nm(m.a))}</b></div><div class="vz-tot"><b>${a.pts}</b><span>puntos</span><b>${b.pts}</b></div><div style="--c:${col(m.b)}"><b>${esc(nm(m.b))}</b><img src="${IMG(m.b)}" alt=""></div></div>`;
     return `<div class="vz">${head}${momentum(m, ai)}
       ${section("Saque", [
@@ -71,8 +83,12 @@
         faults ? B("1.er saque dentro", pc(a.s1In, a.s1), pc(b.s1In, b.s1), `${a.s1In}/${a.s1}`, `${b.s1In}/${b.s1}`, "%") : "",
         faults ? B("Ganados con 1.er saque", pc(a.s1Won, a.s1In), pc(b.s1Won, b.s1In), "", "", "%") : "",
         faults ? B("Ganados con 2.º saque", pc(a.s2Won, a.s2), pc(b.s2Won, b.s2), "", "", "%") : "",
-        faults ? B("Dobles faltas", a.df, b.df) : "",
+        a.df + b.df ? B("Dobles faltas", a.df, b.df) : "",
         a.aces + b.aces ? B("Aces", a.aces, b.aces) : ""])}
+      ${how.n ? section("Cómo acabaron los puntos", [
+        B("Winners", how.a.winner, how.b.winner),
+        B("Errores no forzados", how.a.enf, how.b.enf),
+        B("Errores forzados", how.a.ef, how.b.ef)]) : ""}
       ${section("Resto", [B("Puntos ganados al resto", pc(a.rcvWon, b.srvPts), pc(b.rcvWon, a.srvPts), `${a.rcvWon}/${b.srvPts}`, `${b.rcvWon}/${a.srvPts}`, "%")])}
       ${section("Momentos decisivos", [
         ps.a.bpHad + ps.b.bpHad ? B("Bolas de break ganadas", ps.a.bpWon, ps.b.bpWon, `de ${ps.a.bpHad}`, `de ${ps.b.bpHad}`) : "",
@@ -80,7 +96,7 @@
         ps.big ? B("Puntos de juego, set o partido ganados", ps.a.bigWon, ps.b.bigWon, `de ${ps.big}`, `de ${ps.big}`) : "",
         B("Mejor racha de puntos", a.bestStreak, b.bestStreak)])}
       ${sets.length ? `<section class="vz-sec"><h4>Puntos por set</h4><div class="vz-sets">${sets.map(s => `<div><small>${st.sets[s.set] && st.sets[s.set].st || (s.set === 2) ? "Super TB" : "Set " + (s.set + 1)}</small><div class="vz-sb"><i style="height:${(s.a / Math.max(1, s.a + s.b)) * 100}%;--c:${col(m.a)}"></i><i style="height:${(s.b / Math.max(1, s.a + s.b)) * 100}%;--c:${col(m.b)}"></i></div><span>${s.a}–${s.b}</span></div>`).join("")}</div></section>` : ""}
-      <p class="vz-src">✓ Medido con el marcador del partido (${st.n} puntos).${faults ? "" : " Primer saque y dobles faltas aparecen cuando se marcan las faltas de saque."} Winners, errores, golpes por punto y mapas de calor llegarán cuando la visión con cámara fija sea fiable.</p></div>`;
+      <p class="vz-src">✓ Medido con el marcador del partido (${st.n} puntos${how.n ? `; ${how.n} con «cómo acabó»` : ""}).</p></div>`;
   }
-  root.TLCStats = { ...core, html, momentum };
+  root.TLCStats = { ...core, html, momentum, howEnded };
 })(typeof self !== "undefined" ? self : this);
