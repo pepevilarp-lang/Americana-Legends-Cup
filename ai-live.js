@@ -34,7 +34,8 @@
   /* ---------- Abrir / cerrar ---------- */
   function open(mid, opt = {}) {
     const m = getMatch(mid); if (!m || !m.a || !m.b) return;
-    const ai = opt.ai !== false && SC.isAdmin();          // la IA es solo del organizador; el resto retransmite y apunta
+    if (!SC.isAdmin()) return toast("De momento solo el organizador puede retransmitir");   // retransmitir y la IA: solo el organizador
+    const ai = opt.ai !== false;
     close();
     const el = document.createElement("div"); el.id = "ai-live"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", ai ? "Marcador IA" : "Retransmitir el partido");
     document.body.appendChild(el); document.body.classList.add("ai-on");

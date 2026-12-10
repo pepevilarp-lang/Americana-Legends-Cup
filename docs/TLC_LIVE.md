@@ -25,3 +25,6 @@
 - Durante el partido, barra mínima: LIVE · tiempo · espectadores · red · marcador/IA · aviso si la pantalla puede apagarse.
 - Si iOS para la cámara (llamada, Siri, salir de la app): aviso «Reanudar cámara»; la imagen nueva sustituye a la vieja en cada espectador (`replaceTrack`) sin reconectar.
 - Fuera del MVP (ver `ARQUITECTURA_TLC_CAMERA.md` en el proyecto): grabación y buffer, servidor de vídeo, IA en servidor, app nativa.
+
+## Quién puede retransmitir
+- **De momento, solo el organizador** (decisión de Pepe, 10-12-2026): «📡 Retransmitir el partido en directo» y «🤖 Marcador IA» solo le salen a él, y abrir la cámara sin ser organizador se rechaza. Ver el directo, el aviso y el árbitro siguen siendo para todos.
