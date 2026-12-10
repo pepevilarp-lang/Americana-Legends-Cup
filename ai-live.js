@@ -124,8 +124,9 @@
       const face = (side, attr, on) => `<button class="ail-face ${on ? "on" : ""}" data-ail="${attr}" data-side="${side}" style="--c:${col(m[side])}"><img src="${IMG(m[side])}" alt=""><span>${esc(nm(m[side]))}</span></button>`;
       A.el.innerHTML = `<div class="ail-card"><small class="ail-k">Antes de empezar</small><h2>¿Quién está en el lado de la cámara?</h2>
         <div class="ail-faces">${face("a", "near", A.near === "a")}${face("b", "near", A.near === "b")}</div>
-        <h2>¿Quién saca primero?</h2><div class="ail-faces">${face("a", "first", A.first === "a")}${face("b", "first", A.first === "b")}</div>
-        <button class="btn ball ail-big" data-ail="start" ${A.near && A.first ? "" : "disabled"}>Empezar el partido</button></div>`;
+        <h2>¿Quién saca ahora?</h2><div class="ail-faces">${face("a", "first", A.first === "a")}${face("b", "first", A.first === "b")}</div>
+        ${scoreHTML(m)}
+        <button class="btn ball ail-big" data-ail="start" ${A.near && A.first && !scoreErr() ? "" : "disabled"}>${A.resume ? "Seguir el partido" : "Empezar"}</button></div>`;
       return;
     }
     if (s === "live") {
@@ -200,7 +201,7 @@
     A.video = v; A.work = document.createElement("canvas"); A.work.width = WW; A.work.height = WH; A.wctx = A.work.getContext("2d", { willReadFrequently: true });
     v.addEventListener("loadeddata", () => {
       if (A.step === "ready") return readyLoop();
-      if (!A.ai) { if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; return drawStep(); }
+      if (!A.ai) { toSetup(); return; }
       A.step = "calib"; drawStep(); if (A.isFile) { v.pause(); v.currentTime = 0.3; }
     }, { once: true });
     v.play().catch(() => {});
@@ -334,13 +335,57 @@
     g.stroke();
   }
 
+  /* ---------- Marcador de salida: quien emite lo pone al día antes de empezar ---------- */
+  const PL = ["0", "15", "30", "40", "AD"];
+  function toSetup() {
+    const st = A.resume && A.st;
+    if (st) { A.near = st.near; A.first = R.server(st); }
+    A.sc = st ? { ns: st.sets.length, sets: [0, 1].map(i => ({ ...(st.sets[i] || { a: 0, b: 0 }) })), cur: { ...st.cur }, game: { ...st.game } }
+              : { ns: 0, sets: [{ a: 0, b: 0 }, { a: 0, b: 0 }], cur: { a: 0, b: 0 }, game: { a: 0, b: 0 } };
+    A.step = "setup"; drawStep();
+  }
+  const scMode = () => { const w = A.sc.sets.slice(0, A.sc.ns).reduce((o, x) => (o[x.a > x.b ? "a" : "b"]++, o), { a: 0, b: 0 });
+    return A.sc.ns === 2 && w.a === 1 && w.b === 1 ? "stb" : A.sc.cur.a === 6 && A.sc.cur.b === 6 ? "tb" : "game"; };
+  function scStep(f, side, d) {
+    const [k, i] = f.split("."), o = k === "sets" ? A.sc.sets[+i] : A.sc[k];
+    const max = k === "game" ? (scMode() === "game" ? 4 : 30) : 7;
+    o[side] = Math.max(0, Math.min(max, o[side] + d));
+  }
+  const scTo = () => ({ sets: A.sc.sets.slice(0, A.sc.ns), cur: scMode() === "stb" ? { a: 0, b: 0 } : A.sc.cur, game: A.sc.game, server: A.first, near: A.near });
+  const scZero = () => A.sc.ns === 0 && !A.sc.cur.a && !A.sc.cur.b && !A.sc.game.a && !A.sc.game.b;
+  function scoreErr() {
+    if (!A.sc || !A.near || !A.first) return "";
+    try { R.edit(R.create({ first: A.first, near: A.near }), scTo()); return ""; } catch (e) { return e.message; }
+  }
+  function scoreHTML(m) {
+    const sc = A.sc, md = scMode();
+    const val = (f, side, v) => f === "game" && md === "game" ? PL[v] : v;
+    const row = (lbl, f, o) => `<div class="ail-sc-row"><span class="ail-sc-l">${lbl}</span>${["a", "b"].map(sd =>
+      `<span class="ail-sc-n" style="--c:${col(m[sd])}"><button data-ail="sc-dn" data-f="${f}" data-side="${sd}" aria-label="Menos">−</button><b>${val(f, sd, o[sd])}</b><button data-ail="sc-up" data-f="${f}" data-side="${sd}" aria-label="Más">+</button></span>`).join("")}</div>`;
+    const err = scoreErr();
+    return `<h2>¿Cómo va el partido?</h2>
+      <div class="ail-sc">
+        <div class="ail-sc-row ail-sc-h"><span></span><span>${esc(nm(m.a))}</span><span>${esc(nm(m.b))}</span></div>
+        <div class="ail-sc-ns"><span>Sets acabados</span>${[0, 1, 2].map(n => `<button data-ail="sc-ns" data-v="${n}" class="${sc.ns === n ? "on" : ""}">${n}</button>`).join("")}</div>
+        ${sc.ns >= 1 ? row("1.er set", "sets.0", sc.sets[0]) : ""}${sc.ns >= 2 ? row("2.º set", "sets.1", sc.sets[1]) : ""}
+        ${md === "stb" ? "" : row("Juegos del set", "cur", sc.cur)}
+        ${row(md === "stb" ? "Super tie-break" : md === "tb" ? "Tie-break" : "Puntos del juego", "game", sc.game)}
+        <p class="ail-sc-msg ${err ? "bad" : ""}">${err ? esc(err) : scZero() ? "Empieza 0-0. Si ya se está jugando, ponlo al día." : "Se empieza desde aquí. No toca el resultado guardado."}</p>
+      </div>`;
+  }
+
   /* ---------- Partido ---------- */
   function startMatch() {
-    if (!A.st) A.st = R.create({ first: A.first, near: A.near });
+    if (A.sc && scoreErr()) return toast(scoreErr());
+    let init = !A.resume;
+    if (A.resume && A.sc) {                                   // ya se llevaba: solo se corrige si se ha cambiado algo
+      const to = scTo(), st = A.st, same = JSON.stringify([st.sets, st.mode === "stb" ? { a: 0, b: 0 } : st.cur, st.game, st.near, R.server(st)]) === JSON.stringify([to.sets, to.cur, to.game, to.near, to.server]);
+      if (!same) { A.st = R.edit(st, to); send({ k: "edit", to, entry: { t: Date.now(), how: "corregido", from: "emisor", by: (typeof S !== "undefined" && S.me) || "", final: { k: "edit" } } }); }
+    } else if (!A.st) { A.st = R.create({ first: A.first, near: A.near }); if (A.sc && !scZero()) A.st = R.edit(A.st, scTo()); }
     A.iaOn = A.iaOn && !!A.calib; resetVision();
     if (REPLAYS) { A.rc = document.createElement("canvas"); A.rc.width = RP.w; A.rc.height = RP.h; A.rcx = A.rc.getContext("2d"); }
     A.step = "live"; drawStep();
-    send({ k: "init", st: A.st });
+    if (init) send({ k: "init", st: A.st });
     A.syncT = setInterval(pullRemote, 800);
     startBroadcast();
     A.liveT0 = Date.now(); clearInterval(A.hudT); A.hudT = setInterval(paintHud, 1000); paintHud();
@@ -717,12 +762,14 @@
     const k = b.dataset.ail, sd = b.dataset.side, P = A.pending;
     const act = {
       close: () => close(), cam: () => startCam(), recam: () => reCam(),
-      golive: () => { cancelAnimationFrame(A.raf); clearInterval(A.chkT); if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; drawStep(); },
+      golive: () => { cancelAnimationFrame(A.raf); clearInterval(A.chkT); toSetup(); },
       redo: () => { A.taps = []; A.calib = null; A.auto = "manual"; drawStep(); },
       manual: () => { A.auto = "manual"; A.taps = []; A.calib = null; drawStep(); },
       skip: () => { A.taps.push(null); afterTap(); },
-      "calib-ok": () => { cancelAnimationFrame(A.raf); if (A.resume) { A.near = A.st.near; A.first = A.st.server; return startMatch(); } A.step = "setup"; drawStep(); },
+      "calib-ok": () => { cancelAnimationFrame(A.raf); toSetup(); },
       near: () => { A.near = sd; drawStep(); }, first: () => { A.first = sd; drawStep(); }, start: () => startMatch(),
+      "sc-ns": () => { A.sc.ns = +b.dataset.v; drawStep(); },
+      "sc-up": () => { scStep(b.dataset.f, sd, +1); drawStep(); }, "sc-dn": () => { scStep(b.dataset.f, sd, -1); drawStep(); },
       pt: () => apply({ kind: "punto", w: sd }, P ? "corregido" : "manual"),
       fault: () => apply({ kind: "falta" }, "manual"), let: () => apply({ kind: "let" }, "manual"),
       undo: () => undo(), replay: () => replay(), "cho-x": () => hideChangeover(),
@@ -737,7 +784,7 @@
     if (act) act();
   });
 
-  /* ---------- En la ficha del partido: el Marcador IA, solo para LIVE_TEAM ---------- */
+  /* ---------- En la ficha del partido: el Marcador IA, solo para LIVE_TEAM; el mapa de calor, para todos ---------- */
   SC.sheet((m, id) => (!result(m) && team() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
     ? `<div class="ail-entry"><button class="btn ball" data-ai-open="${id}">🤖 Marcador IA <small>beta</small></button><span>La IA sigue la bola con la cámara y lleva el marcador. Tú confirmas cuando duda.</span></div>` : ""));
 
@@ -751,7 +798,7 @@
   }
   const heatMemo = {};
   SC.sheet((m, id) => {
-    if (!team() || !m.pl || !m.pl.p) return "";
+    if (!m.pl || !m.pl.p) return "";                     // si se retransmitió con seguimiento, lo ve todo el mundo
     const pa = m.pl.p.a, pb = m.pl.p.b; if (!pa && !pb) return "";
     let img = "";
     if (window.TLCCourtHeat) { const k = id + ":" + m.pl.at; img = heatMemo[k] || (heatMemo[k] = TLCCourtHeat.render({ left: pa && pa.heat, right: pb && pb.heat })); }
@@ -761,7 +808,7 @@
         <div class="pl-sub">punta <b>${Math.round(p.vmax * 3.6)} km/h</b></div>
         <div class="pl-bars">${[["Detrás del fondo", q.back], ["Cerca de la red", q.net], ["Su lado izquierdo", q.left]].map(([t, v]) =>
           `<div class="pl-bar"><span>${t}</span><em>${v} %</em><i style="--v:${v}%"></i></div>`).join("")}</div></div>`; };
-    return `<div class="pl-card"><div class="pl-h"><b>Mapa de calor</b><small>Prueba · solo lo ve el equipo del directo</small></div>
+    return `<div class="pl-card"><div class="pl-h"><b>Mapa de calor</b><small>Datos de la cámara · prueba</small></div>
       ${img ? `<div class="pl-court"><img src="${img}" alt="Mapa de calor de la pista"><span class="pl-n l">${esc(nm(m.a))}</span><span class="pl-n r">${esc(nm(m.b))}</span></div>
       <div class="pl-legend"><span>menos tiempo</span><i></i><span>más tiempo</span></div>` : ""}
       <div class="pl-cols">${col1("a")}${col1("b")}</div></div>`;
