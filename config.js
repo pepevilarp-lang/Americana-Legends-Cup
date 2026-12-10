@@ -17,7 +17,7 @@ window.LIGA_CONFIG = {
 
   // Equipo del directo: además del organizador, quién puede retransmitir, usar el Marcador IA y ver el seguimiento
   // de jugadores y el mapa de calor (id del jugador, en minúsculas). No da otros poderes de organizador.
-  LIVE_TEAM: ["pepe", "alvaro"],
+  LIVE_TEAM: ["pepe"],
 
   // Clave pública de los avisos (no es secreta). La clave privada va en Vercel, nunca aquí.
   PUSH_KEY: "BCQ4vYCWwMsxwqhbBzkBNHA42AvJpZlhUJJsOhdzRZF3V49cnWI_6IEmE3iXdP3QrWPOom2ijZBCEIcOaQOOimU",
