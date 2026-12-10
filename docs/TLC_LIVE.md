@@ -5,8 +5,8 @@
   - Tokens: `api/lk-token.js`. Comprueba que quien pide es jugador (lee `players/<uid>` con su propia sesión). Solo emite `LIVE_TEAM` (por defecto Pepe; variable de Vercel opcional `LIVE_TEAM`). El resto, solo mirar.
   - Tope de espectadores a la vez: `LK_MAX_VIEWERS` (por defecto 15). Variables obligatorias en Vercel (Sensitive): `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`.
   - `m.live.sfu`: `"pending"` (el emisor lo está preparando) · nombre de la sala (LiveKit) · `"off"` (móvil a móvil).
-  - Robustez: el emisor reconecta solo (espera creciente, «esperando red» sin conexión, 8 intentos) y, si no puede, vuelve al directo móvil a móvil. Lo mismo si falta configuración o la cuota se agota. El espectador sigue al emisor en ambos sentidos.
-  - Ahorro: el espectador que deja la app en segundo plano más de 60 s se desconecta y reanuda al volver (cada minuto conectado cuenta en la cuota).
+  - Robustez: el emisor reconecta solo (espera creciente, «esperando red» sin conexión, 3 intentos) y, si no puede, vuelve al directo móvil a móvil. Lo mismo si falta configuración o la cuota se agota. El espectador sigue al emisor en ambos sentidos.
+  - Ahorro: el espectador que deja la app en segundo plano más de 30 s se desconecta y reanuda al volver (cada minuto conectado cuenta en la cuota).
   - Librería: `vendor/livekit-client.umd.js` (2.26.3, Apache-2.0), solo se descarga al emitir o mirar.
 - **Respaldo (lo de antes)**: el móvil que graba envía el vídeo (640×360, ~0,75 Mbps) directamente a cada espectador por WebRTC. Hasta **6 espectadores** a la vez. Gasta TURN (Metered, 500 MB/mes) cuando alguien no conecta directo.
 - **Señalización**: en el propio partido de Firestore (`m.live`). Solo lo leen los miembros de la liga, así que el directo está protegido igual que el resto de la app.
