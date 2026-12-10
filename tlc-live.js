@@ -379,7 +379,7 @@
     }).join("")}</div></section>`;
   }
 
-  // equipo del directo: el organizador y quien esté en LIGA_CONFIG.LIVE_TEAM (retransmitir, Marcador IA, jugadores y mapa de calor)
+  // equipo del directo: solo quien esté en LIGA_CONFIG.LIVE_TEAM (retransmitir, Marcador IA, jugadores y mapa de calor)
   const canCast = () => typeof S !== "undefined" && !!S.me && ((window.LIGA_CONFIG || {}).LIVE_TEAM || []).includes(S.me);   // solo LIVE_TEAM: ser organizador NO basta
   /* ---------- Ficha del partido: ver en directo / retransmitir ---------- */
   if (SC()) SC().sheet((m, id) => {
