@@ -138,60 +138,129 @@
     return "";
   }
 
+  /* ---------------- Lo que diría un juez de silla ----------------
+     Arriba del todo: el marcador cantado («40-15», «Iguales», «Ventaja Pepe», «Tie-break · 3-2 Pepe»),
+     quién saca, con qué saque y desde qué lado, y lo que acaba de pasar (juego, rotura, cambio de lado,
+     set, empieza el tie-break…). Todo sale del motor de reglas: no hay nada que interpretar. */
+  const NMf = m => sd => String(nm(m[sd])).split(" ")[0];
+  function prevSt(m) { const p = m.ai.prev || []; try { return p.length ? JSON.parse(p[p.length - 1]) : null; } catch (_) { return null; } }
+  function callHTML(m) {
+    const st = m.ai.st, N = NMf(m), c = R.call(st, N), si = R.serveInfo(st), pr = R.pressure(st);
+    const ev = R.events(prevSt(m), st, N).filter(e => e.k !== "ace" && e.k !== "df" || true);
+    const big = ev.find(e => ["match", "set", "stb", "tb", "game"].includes(e.k)), cho = ev.find(e => e.k === "cho"), small = ev.filter(e => ["fault", "let", "df", "ace"].includes(e.k));
+    const srvTxt = si ? `🎾 Saca <b>${esc(N(si.srv))}</b> · desde la ${si.side}${si.left ? ` · ${si.left === 1 ? "le queda 1 punto" : "le quedan 2 puntos"} sacando` : ""}` : "";
+    return `<div class="lv-call">
+      ${big ? `<div class="lv-ev ${big.k}">${esc(big.txt)}</div>` : ""}${cho ? `<div class="lv-ev cho">🔄 Cambio de lado</div>` : ""}
+      ${small.length && !big ? `<div class="lv-ev s">${small.map(e => esc(e.txt)).join(" · ")}</div>` : ""}
+      ${st.done ? "" : `<div class="lv-call-s"><b>${esc(c.score)}</b>${c.txt ? `<span>${esc(c.txt)}</span>` : ""}${pr ? `<i>Bola de ${pr.kind} · ${esc(N(pr.w))}</i>` : ""}</div>
+      <div class="lv-call-srv">${srvTxt}</div>`}</div>`;
+  }
+  function undoText(m) {
+    const st = m.ai.st, l = st.last || {}, N = NMf(m);
+    if (l.df) return `doble falta (${esc(N(l.srv))})`;
+    if (l.w) return `punto ${esc(N(l.w))}${l.how === "ace" ? " (ace)" : ""}`;
+    if (l.fault) return "falta";
+    if (l.let) return "let";
+    return "último cambio";
+  }
+  /* Cantar el marcador en voz alta (opcional, en el móvil del árbitro): voz del propio móvil, sin coste */
+  const VOICE_K = "tlc_voice";
+  const voiceOn = () => { try { return localStorage.getItem(VOICE_K) === "1"; } catch (_) { return false; } };
+  function speak(m) {
+    if (!voiceOn() || !window.speechSynthesis || !m || !m.ai) return;
+    const st = m.ai.st, N = NMf(m), ev = R.events(prevSt(m), st, N), c = R.call(st, N);
+    const say = ev.filter(e => e.k !== "fault" || true).map(e => e.k === "tb" ? "Tie-break" : e.k === "stb" ? "Super tie-break" : e.txt.replace(/·/g, ",")).join(". ");
+    const sc = st.done || ev.some(e => ["game", "set", "match"].includes(e.k)) ? "" : (c.txt && !/^(Quince|Treinta) iguales$/.test(c.txt) && !/^Tie/.test(c.txt) && !/^Super/.test(c.txt) ? c.txt : spell(c.score));
+    const u = new SpeechSynthesisUtterance([say, sc].filter(Boolean).join(". ")); u.lang = "es-ES"; u.rate = 1.05;
+    try { speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (_) {}
+  }
+  const SPELL = { "0": "nada", "15": "quince", "30": "treinta", "40": "cuarenta" };
+  function spell(sc) { const [x, y] = sc.split("-"); if (!SPELL[x] || !SPELL[y]) return sc.replace("-", " a "); return x === y ? `${SPELL[x]} iguales` : `${SPELL[x]}, ${SPELL[y]}`; }
+
   /* ---------------- Panel en la ficha del partido ----------------
      Todos ven el marcador en directo. Los dos jugadores, y el organizador, pueden apuntar o corregir. */
   /* Apuntar: punto, falta, doble falta, ace, let y deshacer. Tras un punto apuntado aquí, «¿cómo acabó?»
-     (ganador, error, fuera, red): no cambia el marcador, pero queda en el registro y la IA aprende de ello. */
-  const HOW = [["ganador", "Ganador"], ["error", "Error"], ["fuera", "Fuera"], ["red", "Red"]];
+     (winner, error forzado, error no forzado): no cambia el marcador, pero queda en el registro y en las estadísticas.
+     El saque se apunta solo con dos botones: ace (punto del que saca) y doble falta (punto del que resta). */
+  const HOW = [["winner", "Winner"], ["ef", "Error forzado"], ["enf", "Error no forzado"]];
   let mine = null;                                         // último punto apuntado desde este móvil: {mid, n, at}
   function panelHTML(m, opt = {}) {
     const cho = m.ai.cho === m.ai.st.n, c = chips(m), last = lastText(m), st = m.ai.st;
     const ask = mine && mine.mid === m.id && mine.n === st.n && Date.now() - mine.at < 20000 && st.last && st.last.w && !st.last.df && st.last.how !== "ace";
-    const ed = canScore(m) ? `<div class="lv-pts">${["a", "b"].map(sd => `<button class="lv-pt" data-lv="pt" data-side="${sd}" style="--c:${col(m[sd])}">Punto ${esc(nm(m[sd]))}</button>`).join("")}</div>
-      <div class="lv-row"><button data-lv="fault">Falta</button><button data-lv="double">Doble falta</button><button data-lv="ace">Ace</button><button data-lv="let">Let</button><button data-lv="undo">↩</button></div>
-      ${ask ? `<div class="lv-how"><span>¿Cómo acabó?</span>${HOW.map(([k, l]) => `<button data-lv="how" data-how="${k}">${l}</button>`).join("")}</div>` : ""}` : "";
-    if (opt.lean) return `${scoreRows(m)}${c.length ? `<div class="lv-chips">${c.map(x => `<em>${esc(x)}</em>`).join("")}</div>` : ""}${ed}${last ? `<p class="lv-last">${last}</p>` : ""}`;
-    return `<div class="lv-head"><span class="livedot"></span> Marcador en directo</div>${scoreRows(m)}
-      ${c.length ? `<div class="lv-chips">${c.map(x => `<em>${esc(x)}</em>`).join("")}</div>` : ""}
-      ${cho ? `<div class="lv-cho">🔄 Cambio de lado · así va el partido</div>` : ""}${ed}${last ? `<p class="lv-last">${last}</p>` : ""}
+    const si = R.serveInfo(st), sname = si && esc(nm(m[si.srv]));
+    // en el orden en que pasa el punto: primero el saque (falta, ace, let), luego quién gana el punto
+    const ed = canScore(m) && si ? `<div class="lv-serve"><span class="lv-serve-t">Saque de ${sname}</span>
+        <div class="lv-row"><button data-lv="ace">Ace</button><button data-lv="double" class="warn">Doble falta</button></div></div>
+      <div class="lv-pts">${["a", "b"].map(sd => `<button class="lv-pt" data-lv="pt" data-side="${sd}" style="--c:${col(m[sd])}">Punto <b>${esc(nm(m[sd]))}</b></button>`).join("")}</div>
+      ${ask ? `<div class="lv-how"><span>¿Cómo ganó ${esc(String(nm(m[st.last.w])).split(" ")[0])} el punto? <small>(opcional)</small></span>${HOW.map(([k, l]) => `<button data-lv="how" data-how="${k}">${l}</button>`).join("")}</div>` : ""}
+      ${(m.ai.prev || []).length ? `<button class="lv-undo" data-lv="undo">↩ Deshacer: ${undoText(m)}</button>` : ""}` : "";
+    if (opt.lean) return `${callHTML(m)}${scoreRows(m)}${ed}`;
+    return `<div class="lv-head"><span class="livedot"></span> Marcador en directo</div>${callHTML(m)}${scoreRows(m)}${ed}
       <details class="lv-stats"${cho ? " open" : ""}><summary>Estadísticas del partido</summary>${window.TLCStats ? TLCStats.html(m, m.ai) : ""}</details>`;
   }
   function mountPanel(id) {
     const body = document.querySelector("#modal .sheet-body"); if (!body) return;
-    const m = getMatch(id); let box = body.querySelector(".lv");
+    const m = shown(getMatch(id)); let box = body.querySelector(".lv");
     if (!isLive(m)) { if (box) box.remove(); return; }
     body.querySelectorAll('[data-act="live"]').forEach(x => x.remove());     // el marcador manual por juegos: este lo sustituye
     if (!box) { box = document.createElement("div"); box.className = "lv"; box.dataset.mid = id; const top = body.querySelector(".sheet-live"); top ? top.after(box) : body.prepend(box); }
-    const key = `${m.ai.rev}|${canScore(m)}`;
+    const key = `${m.ai.rev}|${canScore(m)}|${Q && Q.mid === id ? Q.items.length : 0}`;
     if (box.dataset.key === key) return;
     const wasOpen = !!box.querySelector("details[open]"), cho = m.ai.cho === m.ai.st.n;
-    box.innerHTML = panelHTML(m); box.dataset.key = key;
+    box.innerHTML = panelHTML(m); box.dataset.key = key; box.classList.toggle("pending", !!(Q && Q.mid === id && Q.items.length));
     if (wasOpen && !cho) { const d = box.querySelector("details"); if (d) d.open = true; }
   }
-  document.addEventListener("click", async e => {
-    const b = e.target.closest && e.target.closest("[data-lv]"); if (!b) return;
-    const box = b.closest(".lv"), mid = box && box.dataset.mid, m = mid && getMatch(mid);
-    if (!m || !isLive(m) || !canScore(m) || box.classList.contains("busy")) return;
-    const k = b.dataset.lv, sd = b.dataset.side, st = m.ai.st, entry = { t: Date.now(), how: "manual", from: "otro móvil" };
-    const fault = { k: "fault", entry: { ...entry, final: { w: null, k: "falta" } } }, srv = R.server(st);
-    const cmds = k === "pt" ? [{ k: "pt", w: sd, how: "manual", entry: { ...entry, final: { w: sd, k: "punto" } } }]
+  /* Cola de toques: cada toque se ve AL MOMENTO y se guarda en la nube en orden. Tocar rápido o con poca
+     cobertura no pierde puntos. Si otro móvil cambia el marcador en medio, se para, se avisa y se enseña el real. */
+  let Q = null;                                            // { mid, ai: lo que se ve, srv: lo último confirmado, items, running }
+  const shown = m => (m && Q && Q.mid === m.id && Q.items.length && Q.ai ? { ...m, ai: Q.ai } : m);
+  function buildCmds(k, sd, st, how) {
+    const entry = { t: Date.now(), how: "manual", from: "otro móvil" }, srv = R.server(st);
+    const fault = { k: "fault", entry: { ...entry, final: { w: null, k: "falta" } } };
+    return k === "pt" ? [{ k: "pt", w: sd, how: "manual", entry: { ...entry, final: { w: sd, k: "punto" } } }]
       : k === "ace" ? [{ k: "pt", w: srv, how: "ace", ace: true, entry: { ...entry, final: { w: srv, k: "punto", ace: true } } }]
       : k === "fault" ? [fault]
-      : k === "double" ? (st.serveN === 1 ? [fault, fault] : [fault])              // doble falta = las dos faltas que falten
+      : k === "double" ? (st.serveN === 1 ? [fault, fault] : [fault])                // doble falta = las faltas que falten
       : k === "let" ? [{ k: "let", entry: { ...entry, final: { w: null, k: "let" } } }]
-      : k === "how" ? [{ k: "log", entry: { t: Date.now(), how: "detalle", n: st.n, end: b.dataset.how, w: st.last && st.last.w, from: "otro móvil" } }]
+      : k === "how" ? [{ k: "log", entry: { t: Date.now(), how: "detalle", n: st.n, end: how, w: st.last && st.last.w, from: "otro móvil" } }]
       : [{ k: "undo" }];
-    box.classList.add("busy");
-    let d = null, cur = st;
-    for (const c of cmds) { if (c.k !== "log") c.base = fp(cur); d = await commit(mid, c); if (!d || d.stale) break; cur = d.ai.st; }
-    box.classList.remove("busy");
-    if (d && d.stale) { box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); if (RM) paintRemote(true); return toast(d.done ? "Este partido ya tiene el resultado guardado: no se toca" : k === "undo" ? "Ya lo había deshecho otro móvil" : "Otro móvil acaba de apuntar ese punto: revisa el marcador"); }
-    if (!d) return toast(k === "undo" ? "No hay nada que deshacer" : "No se pudo apuntar. Revisa la conexión.");
+  }
+  function rerender(mid) {
+    document.querySelectorAll(`#modal .lv[data-mid="${mid}"]`).forEach(x => { x.dataset.key = ""; });
+    mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); if (RM && RM.mid === mid) paintRemote(true);
+  }
+  document.addEventListener("click", e => {
+    const b = e.target.closest && e.target.closest("[data-lv]"); if (!b) return;
+    const box = b.closest(".lv"), mid = box && box.dataset.mid, m = mid && getMatch(mid);
+    if (!m || !isLive(m) || !canScore(m)) return;
+    if (Q && Q.mid !== mid && Q.items.length) return toast("Aún se está guardando otro partido");
+    if (!Q || Q.mid !== mid || !Q.items.length) Q = { mid, ai: m.ai, srv: m.ai, items: [], running: false };
+    const k = b.dataset.lv, cmds = buildCmds(k, b.dataset.side, Q.ai.st, b.dataset.how);
+    let pre = Q.ai;
+    if (k !== "how") for (const c of cmds) { const x = step(pre, { ...c, base: undefined }); if (!x || x.stale) return toast(k === "undo" ? "No hay nada que deshacer" : "Ese partido ya ha terminado"); pre = x; }
+    Q.ai = pre; Q.items.push({ k, cmds });
     if (navigator.vibrate) navigator.vibrate(12);
-    mine = k === "pt" ? { mid, n: d.ai.st.n, at: Date.now() } : k === "how" ? null : mine;
-    if (k === "how") toast("Apuntado, gracias");
-    box.dataset.key = ""; mountPanel(mid); if (window.TLCLive && TLCLive.refresh) TLCLive.refresh(); if (RM) paintRemote(true);
+    if (k !== "how") speak({ ...m, ai: pre });
+    mine = k === "pt" ? { mid, n: pre.st.n, at: Date.now() } : k === "how" ? null : mine;
+    if (k === "how") toast("Apuntado");
+    rerender(mid); run();
   });
+  async function run() {
+    if (!Q || Q.running) return; Q.running = true; const mid = Q.mid;
+    while (Q && Q.mid === mid && Q.items.length) {
+      const it = Q.items[0]; let d = null, cur = Q.srv.st;
+      for (const c of it.cmds) { if (c.k !== "log") c.base = fp(cur); d = await commit(mid, c); if (!d || d.stale) break; cur = d.ai.st; }
+      if (!Q || Q.mid !== mid) return;
+      if (!d || d.stale) {
+        const lost = Q.items.length; Q = null; rerender(mid);
+        return toast(d && d.done ? "Este partido ya tiene el resultado guardado: no se toca"
+          : d && d.stale ? `Otro móvil cambió el marcador: ${lost === 1 ? "tu último toque no se apuntó" : `tus ${lost} últimos toques no se apuntaron`}. Mira el marcador y sigue.`
+          : `Sin conexión: ${lost === 1 ? "el último toque no se guardó" : `${lost} toques no se guardaron`}. Vuelve a apuntarlo${lost === 1 ? "" : "s"}.`);
+      }
+      Q.srv = d.ai; Q.items.shift();
+    }
+    if (Q && Q.mid === mid) { Q.running = false; rerender(mid); }
+  }
 
   /* ---------------- Mando del jugador ----------------
      Si eres uno de los dos jugadores y el partido se lleva desde otro móvil (el que graba, p. ej. el de Pepe arriba),
@@ -226,7 +295,7 @@
   function closeRemote() { if (!RM) return; clearInterval(RM.t); RM.el.remove(); document.body.classList.remove("rm-on"); RM = null; pill(); }
   function paintRemote(force) {
     if (!RM) return;
-    const m = getMatch(RM.mid);
+    const m = shown(getMatch(RM.mid));
     if (RM.setup && !isLive(m)) {                          // árbitro de un partido que nadie ha empezado: quién saca primero
       if (RM.key === "setup") return; RM.key = "setup";
       RM.el.querySelector(".rm-role").innerHTML = `${esc(nm(m.a))} vs ${esc(nm(m.b))} · sin cámara, solo marcador`;
@@ -236,13 +305,13 @@
     RM.setup = false;
     if (isLive(m) && !canScore(m)) { closeRemote(); return toast(m.ref && m.ref.id ? `${refName(m)} lleva ahora el marcador` : "Ya no puedes llevar este marcador"); }
     if (!isLive(m) && !RM.setup) { closeRemote(); return toast(m && (m.status === "done" || (m.ai && m.ai.st && m.ai.st.done)) ? "Partido terminado" : "El partido ya no está en directo"); }
-    const key = `${m.ai.rev}|${canScore(m)}`;
+    const pend = Q && Q.mid === RM.mid ? Q.items.length : 0, key = `${m.ai.rev}|${canScore(m)}|${pend}`;
     if (force || key !== RM.key) {
-      RM.key = key; RM.el.querySelector(".rm-lv").innerHTML = panelHTML(m, { lean: true });
+      RM.key = key; const lvEl = RM.el.querySelector(".rm-lv"); lvEl.innerHTML = panelHTML(m, { lean: true }); lvEl.classList.toggle("pending", !!pend);
       const watch = window.TLCLive && TLCLive.liveOn && TLCLive.liveOn(m), ref = refName(m);
       RM.el.querySelector(".rm-role").innerHTML = `<span class="livedot"></span> ${isRef(m) ? "Eres el árbitro" : plays(m) ? "Tú juegas" : "Organizador"}${ref && !isRef(m) ? ` · árbitro: ${esc(ref)}` : ""} · lo ven todos al momento`;
-      RM.el.querySelector(".rm-acts").innerHTML = `<button data-rm="edit">✏️ Corregir marcador</button>${watch ? `<button data-rm="watch">📺 Ver el directo</button>` : ""}${isRef(m) ? `<button data-rm="unref">Dejar de arbitrar</button>` : ""}`;
-      if (RM.draft && RM.draft.base !== fp(m.ai.st)) { RM.draft = null; paintEdit(); toast("Otro móvil cambió el marcador: vuelve a corregir si hace falta"); }
+      RM.el.querySelector(".rm-acts").innerHTML = `<button data-rm="edit">✏️ Corregir marcador</button>${watch ? `<button data-rm="watch">📺 Ver el directo</button>` : ""}${isRef(m) ? `<button data-rm="unref">Dejar de arbitrar</button>` : ""}${window.speechSynthesis ? `<button data-rm="voice" aria-pressed="${voiceOn()}">${voiceOn() ? "🔊 Cantando el marcador" : "🔈 Cantar el marcador"}</button>` : ""}`;
+      if (RM.draft && RM.draft.base !== fp(getMatch(RM.mid).ai.st)) { RM.draft = null; paintEdit(); toast("Otro móvil cambió el marcador: vuelve a corregir si hace falta"); }
     }
   }
   /* --- Corregir marcador --- */
@@ -331,6 +400,7 @@
     if (t.dataset.rm === "unref") return dropRef(RM.mid).then(() => { toast("Ya no eres el árbitro"); closeRemote(); });
     if (t.dataset.ed) return editAct(t);
     if (t.dataset.rm === "close") return closeRemote();
+    if (t.dataset.rm === "voice") { try { localStorage.setItem(VOICE_K, voiceOn() ? "0" : "1"); } catch (_) {} if (voiceOn()) { const u = new SpeechSynthesisUtterance("Cantaré el marcador"); u.lang = "es-ES"; speechSynthesis.speak(u); } return paintRemote(true); }
     if (t.dataset.rm === "edit") return RM.draft ? (RM.draft = null, paintEdit()) : startEdit();
     if (t.dataset.rm === "watch") { const mid = RM.mid; closeRemote(); return window.TLCLive && TLCLive.openCenter(mid); }
   });

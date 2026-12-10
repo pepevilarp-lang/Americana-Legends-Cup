@@ -175,5 +175,54 @@
     return st;
   }
 
-  return { create, point, fault, letServe, edit, server, label, toSets, pressure, summary, O };
+  /* ---------- Lo que diría un juez de silla ----------
+     Quién saca, con qué saque y desde qué lado: en un juego, desde la derecha si se han jugado puntos pares
+     (iguales sale de la derecha, ventaja de la izquierda); en el tie-break igual, contando todos sus puntos. */
+  function serveInfo(st) {
+    if (st.done) return null;
+    const srv = server(st), k = st.game.a + st.game.b;
+    const o = { srv, n: st.serveN, side: k % 2 === 0 ? "derecha" : "izquierda" };
+    if (st.mode !== "game") { const t = tbPoints(st); o.left = t === 0 ? 1 : 2 - ((t - 1) % 2); }   // puntos que le quedan sacando
+    return o;
+  }
+  /* El marcador cantado: en un juego, primero el que saca («30-15»); en el tie-break, el que va delante. */
+  function call(st, nm = x => x) {
+    if (st.done) return { score: "", txt: `Partido para ${nm(st.winner)}` };
+    const srv = server(st), rcv = O(srv);
+    if (st.mode !== "game") {
+      const a = st.game.a, b = st.game.b, lead = a === b ? null : a > b ? "a" : "b";
+      return { score: lead ? `${Math.max(a, b)}-${Math.min(a, b)}` : `${a}-${b}`, txt: (st.mode === "stb" ? "Super tie-break" : "Tie-break") + (lead ? ` · ${nm(lead)}` : " · iguales") };
+    }
+    const g = st.game;
+    if (g.a >= 3 && g.b >= 3) {
+      if (g.a === g.b) return { score: "40-40", txt: st.golden ? "Punto de oro" : "Iguales" };
+      const w = g.a > g.b ? "a" : "b"; return { score: w === srv ? "AD-40" : "40-AD", txt: `Ventaja ${nm(w)}` };
+    }
+    if (g.a === 0 && g.b === 0) return { score: "0-0", txt: "" };
+    if (g[srv] === g[rcv]) return { score: `${LBL[g[srv]]}-${LBL[g[rcv]]}`, txt: `${LBL[g[srv]] === "15" ? "Quince" : "Treinta"} iguales` };
+    return { score: `${LBL[g[srv]]}-${LBL[g[rcv]]}`, txt: "" };
+  }
+  /* Qué acaba de pasar entre dos estados (para avisar en pantalla y cantarlo) */
+  function events(b, a, nm = x => x) {
+    if (!b || !a) return [];
+    const ev = [], gamesB = b.cur.a + b.cur.b, setsB = b.sets.length;
+    if (a.last && a.last.fault && a.serveN === 2 && a.n === b.n) ev.push({ k: "fault", txt: "Falta · segundo saque" });
+    if (a.last && a.last.let && a.n === b.n) ev.push({ k: "let", txt: "Let · se repite el saque" });
+    if (a.n > b.n && a.last && a.last.df) ev.push({ k: "df", txt: `Doble falta de ${nm(a.last.srv)}` });
+    if (a.n > b.n && a.last && a.last.how === "ace") ev.push({ k: "ace", txt: `Ace de ${nm(a.last.srv)}` });
+    if (a.done) { ev.push({ k: "match", w: a.winner, txt: `Juego, set y partido: ${nm(a.winner)}` }); return ev; }
+    if (a.sets.length > setsB) {
+      const s = a.sets[a.sets.length - 1], w = s.a > s.b ? "a" : "b";
+      ev.push({ k: "set", w, txt: `Set para ${nm(w)} · ${s.st ? `${s[w]}-${s[O(w)]} en el super tie-break` : `${s[w]}-${s[O(w)]}`}` });
+    } else if (b.mode === "game" && a.cur.a + a.cur.b > gamesB) {
+      const w = a.cur.a > b.cur.a ? "a" : "b", brk = w !== b.server;
+      ev.push({ k: "game", w, brk, txt: `Juego ${nm(w)}${brk ? " · rotura" : ""} · ${a.cur[w]}-${a.cur[O(w)]}${a.cur[w] === a.cur[O(w)] ? "" : a.cur[w] > a.cur[O(w)] ? ` ${nm(w)}` : ` ${nm(O(w))}`}` });
+    }
+    if (a.mode === "tb" && b.mode !== "tb") ev.push({ k: "tb", txt: `6-6: tie-break a 7 (diferencia de 2). Saca ${nm(server(a))} un punto; después, dos cada uno. Cambio de lado cada 6 puntos.` });
+    if (a.mode === "stb" && b.mode !== "stb") ev.push({ k: "stb", txt: `1-1 en sets: super tie-break a 10 (diferencia de 2). Saca ${nm(server(a))} un punto; después, dos cada uno. Cambio de lado cada 6 puntos.` });
+    if (a.near !== b.near) ev.push({ k: "cho", txt: "Cambio de lado" });
+    return ev;
+  }
+
+  return { create, point, fault, letServe, edit, server, label, toSets, pressure, summary, serveInfo, call, events, O };
 });

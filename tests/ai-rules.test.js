@@ -148,4 +148,53 @@ t("corregir conserva las estadísticas y cuenta como cambio (para no pisar a otr
   const e = R.edit(st, { sets: [], cur: { a: 1, b: 0 }, game: { a: 0, b: 0 }, server: "b", near: "b" });
   assert.strictEqual(e.stats.a.pts, 2); assert.strictEqual(e.n, 2); assert.strictEqual(e.e, 1);
 });
+// ---- Lo que diría un juez de silla ----
+const NM = x => (x === "a" ? "Pepe" : "Edu");
+const juego = (st, w) => { for (let i = 0; i < 4; i++) st = R.point(st, w); return st; };
+t("juez: canta primero al que saca, iguales y ventaja con nombre", () => {
+  let st = R.create({ first: "b", near: "a" });
+  st = R.point(st, "a"); assert.deepStrictEqual(R.call(st, NM), { score: "0-15", txt: "" });          // saca Edu
+  st = R.point(st, "b"); assert.strictEqual(R.call(st, NM).txt, "Quince iguales");
+  for (const w of ["a", "b", "a", "b"]) st = R.point(st, w);
+  assert.deepStrictEqual(R.call(st, NM), { score: "40-40", txt: "Iguales" });
+  st = R.point(st, "a"); assert.deepStrictEqual(R.call(st, NM), { score: "40-AD", txt: "Ventaja Pepe" });
+});
+t("juez: lado del saque (iguales por la derecha, ventaja por la izquierda) y segundo saque", () => {
+  let st = R.create({ first: "a", near: "a" });
+  assert.deepStrictEqual(R.serveInfo(st), { srv: "a", n: 1, side: "derecha" });
+  st = R.fault(st); assert.strictEqual(R.serveInfo(st).n, 2);
+  st = R.point(st, "a"); assert.strictEqual(R.serveInfo(st).side, "izquierda"); assert.strictEqual(R.serveInfo(st).n, 1);
+  for (const w of ["b", "a", "b", "a", "b"]) st = R.point(st, w);   // 40-40 (vuelve a iguales)
+  assert.strictEqual(R.serveInfo(st).side, "derecha");
+  st = R.point(st, "a"); assert.strictEqual(R.serveInfo(st).side, "izquierda");                      // ventaja
+});
+t("juez: juego, rotura y cambio de lado en juegos impares", () => {
+  let st = R.create({ first: "a", near: "a" }), b = st;
+  st = juego(st, "b"); let ev = R.events(b, st, NM);
+  assert.ok(ev.some(e => e.k === "game" && e.brk && /Juego Edu · rotura · 1-0 Edu/.test(e.txt)), JSON.stringify(ev));
+  assert.ok(ev.some(e => e.k === "cho"), "cambio de lado tras el primer juego");
+  b = st; st = juego(st, "b"); ev = R.events(b, st, NM);                 // ahora saca Edu y gana: no es rotura, no hay cambio
+  assert.ok(ev.some(e => e.k === "game" && !e.brk)); assert.ok(!ev.some(e => e.k === "cho"));
+});
+t("juez: tie-break explicado, quién saca y cuántos puntos le quedan", () => {
+  let st = R.create({ first: "a", near: "a" }), b;
+  for (let g = 0; g < 6; g++) { st = juego(st, R.server(st)); st = juego(st, R.server(st)); }   // 6-6 sin roturas
+  b = st; assert.strictEqual(st.mode, "tb");
+  const s0 = R.serveInfo(st); assert.strictEqual(s0.left, 1); assert.strictEqual(s0.side, "derecha");
+  st = R.point(st, "a"); const s1 = R.serveInfo(st); assert.notStrictEqual(s1.srv, s0.srv); assert.strictEqual(s1.left, 2); assert.strictEqual(s1.side, "izquierda");
+  st = R.point(st, "a"); assert.strictEqual(R.serveInfo(st).left, 1);
+  const st6 = R.create({ first: "a", near: "a" }); let x = st6; for (let g = 0; g < 6; g++) { const pb = x; x = juego(x, R.server(x)); const pb2 = x; x = juego(x, R.server(x)); if (x.mode === "tb") assert.ok(R.events(pb2, x, NM).some(e => e.k === "tb" && /tie-break a 7/.test(e.txt))); }
+  assert.deepStrictEqual(R.call(R.point(R.point(x, "b"), "b"), NM).score, "2-0");
+});
+t("juez: set, super tie-break y partido", () => {
+  let st = R.create({ first: "a", near: "a" }), b;
+  for (let g = 0; g < 6; g++) st = juego(st, "a");
+  assert.ok(R.events((() => { let y = R.create({ first: "a", near: "a" }); for (let g = 0; g < 5; g++) y = juego(y, "a"); return y; })(), st, NM).some(e => e.k === "set" && /Set para Pepe · 6-0/.test(e.txt)));
+  b = st; for (let g = 0; g < 6; g++) { const pb = st; st = juego(st, "b"); if (g === 5) b = pb; }
+  assert.strictEqual(st.mode, "stb"); assert.ok(R.events(b, st, NM).some(e => e.k === "stb" && /super tie-break a 10/.test(e.txt)));
+  for (let i = 0; i < 9; i++) st = R.point(st, "a");
+  b = st; st = R.point(st, "a");
+  const ev = R.events(b, st, NM); assert.ok(ev.some(e => e.k === "match" && /partido: Pepe/.test(e.txt)), JSON.stringify(ev));
+  assert.strictEqual(R.serveInfo(st), null);
+});
 console.log(n + " pruebas del motor de reglas superadas");
