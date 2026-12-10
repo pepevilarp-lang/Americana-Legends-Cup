@@ -737,7 +737,7 @@
     if (act) act();
   });
 
-  /* ---------- En la ficha del partido: el Marcador IA, solo para el organizador ---------- */
+  /* ---------- En la ficha del partido: el Marcador IA, solo para LIVE_TEAM ---------- */
   SC.sheet((m, id) => (!result(m) && team() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia
     ? `<div class="ail-entry"><button class="btn ball" data-ai-open="${id}">🤖 Marcador IA <small>beta</small></button><span>La IA sigue la bola con la cámara y lleva el marcador. Tú confirmas cuando duda.</span></div>` : ""));
 
