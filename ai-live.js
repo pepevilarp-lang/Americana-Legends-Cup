@@ -29,13 +29,13 @@
 
   const $ = s => A && A.el.querySelector(s);
   const nmS = side => nm(A.m[side]);
-  const team = () => SC.isAdmin() || !!(window.TLCLive && TLCLive.canCast && TLCLive.canCast());   // organizador + LIVE_TEAM
+  const team = () => !!(window.TLCLive && TLCLive.canCast && TLCLive.canCast());   // solo LIVE_TEAM (el organizador por sí solo no basta)
   const statsHTML = () => TLCStats.html(A.m, (Store.matches[A.mid] || {}).ai || { st: A.st });
 
   /* ---------- Abrir / cerrar ---------- */
   function open(mid, opt = {}) {
     const m = getMatch(mid); if (!m || !m.a || !m.b) return;
-    if (!team()) return toast("De momento solo pueden retransmitir el organizador y quien él autorice");
+    if (!team()) return toast("La cámara y el Marcador IA están desactivados de momento. Para llevar el marcador usa el modo árbitro");
     const ai = opt.ai !== false;                          // equipo del directo: retransmitir y Marcador IA
     close();
     const el = document.createElement("div"); el.id = "ai-live"; el.setAttribute("role", "dialog"); el.setAttribute("aria-label", ai ? "Marcador IA" : "Retransmitir el partido");

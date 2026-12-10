@@ -44,6 +44,8 @@
      EMISOR (el móvil que graba)
      ================================================================= */
   function host(mid, stream0, opts = {}) {
+    if (!canCast()) return null;                          // última barrera: sin permiso no se emite aunque la pantalla lo deje abrir
+    { const L0 = (getMatch(mid) || {}).live; if (L0 && L0.on && L0.host && L0.host !== (S && S.me) && now() - (L0.beat || 0) < 30000) { if (typeof toast === "function") toast("Ya está emitiendo " + nm(L0.host)); return null; } }   // no pisar una emisión en marcha
     let stream = stream0;                                 // se puede cambiar (cámara reanudada) sin cortar a los que miran
     const H = { mid, peers: {}, refused: new Set(), clips: [], started: now(), stopped: false };
     const m0 = getMatch(mid);
@@ -378,7 +380,7 @@
   }
 
   // equipo del directo: el organizador y quien esté en LIGA_CONFIG.LIVE_TEAM (retransmitir, Marcador IA, jugadores y mapa de calor)
-  const canCast = () => !!(SC() && SC().isAdmin()) || (typeof S !== "undefined" && !!S.me && ((window.LIGA_CONFIG || {}).LIVE_TEAM || []).includes(S.me));
+  const canCast = () => typeof S !== "undefined" && !!S.me && ((window.LIGA_CONFIG || {}).LIVE_TEAM || []).includes(S.me);   // solo LIVE_TEAM: ser organizador NO basta
   /* ---------- Ficha del partido: ver en directo / retransmitir ---------- */
   if (SC()) SC().sheet((m, id) => {
     if (liveOn(m)) return `<button class="btn ball mc-cta" data-tlc-watch="${id}"><span class="livedot"></span> Ver en directo · TLC LIVE${m.live.viewers ? ` · 👁 ${m.live.viewers}` : ""}</button>`;
