@@ -1910,3 +1910,26 @@ body.rm-on{overflow:hidden}
 .ail-sc-ns button.on{background:#d4ff3a;color:#111;border-color:#d4ff3a}
 .ail-sc-msg{margin:6px 0 0;font:500 12px/1.35 "Inter Tight",system-ui,sans-serif;opacity:.75}
 .ail-sc-msg.bad{color:#ff8a7a;opacity:1}
+
+/* ===== Tiempo del partido (tiempo.js) ===== */
+.wx{margin:14px 0;border-radius:16px;padding:14px;color:#fff;background:radial-gradient(120% 90% at 100% 0%,rgba(62,134,232,.45),transparent 60%),linear-gradient(160deg,var(--deep),var(--navy));box-shadow:0 0 0 1px rgba(191,215,255,.18) inset}
+.wx.bad{background:radial-gradient(120% 90% at 100% 0%,rgba(227,255,59,.2),transparent 60%),linear-gradient(160deg,var(--deep),#14336f)}
+.wx-main{display:flex;align-items:center;gap:12px}
+.wx-ic{font-size:44px;line-height:1}
+.wx-t b{display:block;font-family:var(--display);font-weight:900;font-size:42px;line-height:.9}
+.wx-t span{font-size:15px;color:var(--ice)}
+.wx-k{margin-left:auto;text-align:right;font-size:12px;color:var(--ice);display:flex;flex-direction:column;gap:2px}
+.wx-k b{font-family:var(--display);font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ball)}
+.wx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 10px}
+.wx-chips span{background:rgba(255,255,255,.1);border-radius:999px;padding:4px 10px;font-size:13px}
+.wx-strip{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.wx-strip div{background:rgba(255,255,255,.07);border-radius:12px;padding:7px 2px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:12px}
+.wx-strip div.on{background:var(--ball);color:var(--ink)}
+.wx-strip i{font-style:normal;font-size:21px;line-height:1.2}
+.wx-strip b{font-family:var(--display);font-size:18px;line-height:1}
+.wx-strip em{font-style:normal;font-size:11px;opacity:.85;min-height:13px}
+.wx-tip{margin:10px 0 0;font-size:14px;line-height:1.35;background:rgba(227,255,59,.12);border-left:3px solid var(--ball);padding:8px 10px;border-radius:0 10px 10px 0}
+.wx-src{margin:9px 0 0;font-size:11px;color:var(--ice);opacity:.7}
+.wx-chip{display:inline-block;margin-left:.45em;padding:0 .55em;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-size:.95em;white-space:nowrap}
+.wx-chip.bad{background:var(--ball);color:var(--ink)}
+.wx-later{margin:12px 0}
