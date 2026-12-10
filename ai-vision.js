@@ -53,12 +53,13 @@
   /* Puntos que el jugador toca en la calibración (en este orden) y dónde están en la pista real (metros).
      Si alguno no entra en el encuadre se salta («No se ve»): bastan 4, sin que todos estén en la misma línea. */
   const CALIB = [
-    { k: "bl", txt: "Esquina izquierda del fondo de tu lado (línea de individuales)", m: [AL, 0] },
-    { k: "br", txt: "Esquina derecha del fondo de tu lado (línea de individuales)", m: [AL + W_S, 0] },
-    { k: "sl", txt: "Extremo izquierdo de la línea de saque de tu lado", m: [AL, SB] },
-    { k: "sr", txt: "Extremo derecho de la línea de saque de tu lado", m: [AL + W_S, SB] },
-    { k: "fl", txt: "Esquina izquierda del fondo del otro lado (individuales)", m: [AL, LEN] },
-    { k: "fr", txt: "Esquina derecha del fondo del otro lado (individuales)", m: [AL + W_S, LEN] },
+    // izquierda/derecha SIEMPRE como se ve en la pantalla; esquinas de la pista de individuales (la línea de dentro)
+    { k: "bl", txt: "Fondo de abajo · esquina IZQUIERDA en la pantalla (línea de dentro)", m: [AL, 0] },
+    { k: "br", txt: "Fondo de abajo · esquina DERECHA en la pantalla (línea de dentro)", m: [AL + W_S, 0] },
+    { k: "sl", txt: "Línea de saque de abajo · punta IZQUIERDA en la pantalla", m: [AL, SB] },
+    { k: "sr", txt: "Línea de saque de abajo · punta DERECHA en la pantalla", m: [AL + W_S, SB] },
+    { k: "fl", txt: "Fondo de arriba (tras la red) · esquina IZQUIERDA en la pantalla", m: [AL, LEN] },
+    { k: "fr", txt: "Fondo de arriba (tras la red) · esquina DERECHA en la pantalla", m: [AL + W_S, LEN] },
   ];
   /* taps: array con un punto [x,y] o null por cada entrada de CALIB */
   function calibrate(taps) {
@@ -106,7 +107,9 @@
       if (peak - base < 22) return null;
       const cut = base + (peak - base) * 0.5; let sw = 0, so = 0, sat = 1, first = null, last = null;
       for (const [o, l, s2] of prof) if (l > cut) { sw += l - cut; so += (l - cut) * o; if (l === peak) sat = s2; if (first == null) first = o; last = o; }
-      if (sat > 0.45 || last - first > 4 * S + 2) return null;               // ancho de más: no es una línea (jugador, sombra, otra línea al lado)
+      // menos saturada que el suelo de al lado (relativo: en tierra muy roja la línea fina sale rosada, S≈0,6)
+      const satBase = prof.filter(q => q[1] <= base).map(q => q[2]).sort((a, b) => a - b), sb = satBase.length ? satBase[satBase.length >> 1] : 1;
+      if ((sat > 0.45 && sat > sb - 0.06) || last - first > 4 * S + 2) return null;   // ancho de más: no es una línea (jugador, sombra, otra línea al lado)
       return so / sw;
     };
     // líneas pintadas de la pista: [vertical?, valor constante, desde, hasta]
@@ -184,10 +187,14 @@
       L[i] = 0.299 * r + 0.587 * g + 0.114 * b; Sa[i] = mx ? (mx - mn) / mx : 0; }
     const tau = Math.max(2, Math.round(w / 640 * 3)), T = 14, f = tau + 2, hor = new Uint8Array(n), ver = new Uint8Array(n);
     const surf = j => Sa[j] > 0.22 && L[j] > 40;
+    // Línea = más clara Y menos saturada que el suelo de al lado (relativo, no absoluto): en tierra muy roja y con
+    // líneas finas o con polvo, la línea sale rosada (S≈0,6 con la tierra a 0,8) y un umbral fijo la perdía.
+    const paler = (i, j, k) => Sa[i] < Math.min(Sa[j], Sa[k]) - 0.06 || Sa[i] < 0.42;
     for (let y = f; y < h - f; y++) for (let x = f; x < w - f; x++) {
-      const i = y * w + x, l = L[i]; if (Sa[i] > 0.42 || l < 90) continue;
-      if (l - L[i - tau * w] > T && l - L[i + tau * w] > T && surf(i - f * w) && surf(i + f * w)) hor[i] = 1;
-      if (l - L[i - tau] > T && l - L[i + tau] > T && surf(i - f) && surf(i + f)) ver[i] = 1;
+      const i = y * w + x, l = L[i]; if (l < 90) continue;
+      const u = i - tau * w, d = i + tau * w, le = i - tau, ri = i + tau;
+      if (l - L[u] > T && l - L[d] > T && paler(i, u, d) && surf(i - f * w) && surf(i + f * w)) hor[i] = 1;
+      if (l - L[le] > T && l - L[ri] > T && paler(i, le, ri) && surf(i - f) && surf(i + f)) ver[i] = 1;
     }
     return { hor, ver, w, h };
   }
@@ -245,9 +252,10 @@
         if (!best || sc.s > best.s) best = { H, Hi, s: sc.s };
       }
     }
-    if (!best) return null;
+    if (!best) return opt.debug ? { why: "sin hipótesis", HL: HL.length, VL: VL.length } : null;
     const ref = refineCalib({ H: best.H, Hi: best.Hi, farY: apply(best.Hi, W_D / 2, LEN)[1], err: 0, taps: [] }, img);
-    if (!ref || ref.support < (opt.minSupport || 0.6)) return null;
+    if (opt.debug) return { best, ref, cover: ref ? lineScore(ref.Hi, both, w, h, AC_S2) : null, coverBest: lineScore(best.Hi, both, w, h, AC_S2) };
+    if (!ref || ref.support < (opt.minSupport || 0.45)) return opt.debug ? { why: "soporte", ref } : null;
     const fin = lineScore(ref.Hi, both, w, h, AC_S2), cover = fin.hit / Math.max(1, fin.hit + fin.miss);
     if (cover < (opt.minCover || 0.5)) return null;
     return { ...ref, auto: true, cover: +cover.toFixed(2) };
@@ -549,5 +557,5 @@
     return { w: null, why: "No veo dónde bota la última bola", conf: "baja" };
   }
 
-  return { W_D, W_S, LEN, NET, SB, AL, CALIB, homography, invert, apply, calibrate, refineCalib, autoCalib, checkCalib, courtLines, isBall, BallDetector, Tracker, EventDetector, serviceBox, judge, inSingles, TUNE };
+  return { W_D, W_S, LEN, NET, SB, AL, CALIB, homography, invert, apply, calibrate, refineCalib, autoCalib, checkCalib, _ac: { linePixels, houghLines, lYat, lXat }, courtLines, isBall, BallDetector, Tracker, EventDetector, serviceBox, judge, inSingles, TUNE };
 });
