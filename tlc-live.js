@@ -380,8 +380,8 @@
   /* ---------- Ficha del partido: ver en directo / retransmitir ---------- */
   if (SC()) SC().sheet((m, id) => {
     if (liveOn(m)) return `<button class="btn ball mc-cta" data-tlc-watch="${id}"><span class="livedot"></span> Ver en directo · TLC LIVE${m.live.viewers ? ` · 👁 ${m.live.viewers}` : ""}</button>`;
-    // cualquiera de la liga puede retransmitir con su móvil (un jugador, el árbitro o alguien que mira desde fuera)
-    if (!result(m) && S && S.me && !SC().isAdmin() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return `<button class="btn ghost mc-cta" data-tlc-cast="${id}">📡 Retransmitir el partido en directo</button>`;
+    // de momento SOLO el organizador retransmite (decisión de Pepe); los demás lo ven en directo
+    if (!result(m) && S && S.me && SC().isAdmin() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return `<button class="btn ghost mc-cta" data-tlc-cast="${id}">📡 Retransmitir el partido en directo</button>`;
     return "";
   });
 
