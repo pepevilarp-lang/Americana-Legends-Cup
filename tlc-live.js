@@ -183,7 +183,7 @@
     async function reconnectSFU(LK) {
       if (H.rc || H.stopped) return; H.rc = true; setState("reconnecting");
       for (let n = 1; !H.stopped && H.mode === "sfu"; n++) {
-        if (n > 8) { H.rc = false; return toMesh("no reconecta"); }
+        if (n > 3) { H.rc = false; return toMesh("no reconecta"); }
         await sleep(Math.min(12000, 800 * 2 ** Math.min(n, 4)));
         if (H.stopped || H.mode !== "sfu") break;
         if (navigator.onLine === false) { setState("waitingForNetwork"); n--; continue; }
@@ -464,10 +464,10 @@
   }
   function play(c) { playClip(MC.el.querySelector(".mc-rp"), { ...c, frames: c.frames.filter(Boolean) }); MC.el.querySelector(".mc-stage").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
 
-  // app oculta más de 60 s: se corta el vídeo (cada minuto conectado gasta del plan gratuito) y se reanuda al volver
+  // app oculta más de 30 s: se corta el vídeo (cada minuto conectado gasta del plan gratuito) y se reanuda al volver
   document.addEventListener("visibilitychange", () => {
     if (!MC) return;
-    if (document.hidden) { clearTimeout(MC.hideT); MC.hideT = setTimeout(() => { if (MC && document.hidden && MC.status === "connected") { hangup(); MC.status = "paused"; paint(); } }, 60000); }
+    if (document.hidden) { clearTimeout(MC.hideT); MC.hideT = setTimeout(() => { if (MC && document.hidden && MC.status === "connected") { hangup(); MC.status = "paused"; paint(); } }, 30000); }
     else { clearTimeout(MC.hideT); if (MC.status === "paused") { MC.status = "connecting"; MC.tries = 0; paint(); connect(); } }
   });
 
