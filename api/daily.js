@@ -78,16 +78,17 @@ function buildPlan(saved, today, ag = {}) {
     if (!AC.filled(avail[pid])) return { title, body: `${fallback} Rellena tu agenda (3 preguntas, 30 s) y la app os busca hueco.`, tag: `daily-${today}`, url: "./#agenda" };
     return { title, body: `${fallback} Mirad la agenda: ahí veis qué días os encajan.`, tag: `daily-${today}`, url: `./#agenda-${m.id}` }; };
   // Pista del informe del rival: primero el tiempo previsto cruzado con su historial; si no, su golpe más flojo
-  const scout = ag.scout || {}, wxAt = ag.wxAt || (() => null);
+  const scout = ag.scout || {}, wxAt = ag.wxAt || (() => null), wxLine = ag.wxLine || (() => "");
   const tip = (m, riv) => { const s = scout[riv] || {}, n = nm(riv), cond = wxAt(m.date, m.time), c = cond && s.c5 && s.c5[cond];
-    if (cond && c && (c.w || 0) + (c.l || 0) >= 1) return `Previsión: ${WX_DESC[cond] || cond.toLowerCase()}. Con este tiempo, ${n} va ${c.w || 0}-${c.l || 0}.`;
+    if (cond && c && (c.w || 0) + (c.l || 0) >= 1) return `Con ${WX_DESC[cond] || cond.toLowerCase()}, ${n} va ${c.w || 0}-${c.l || 0}.`;
     const weak = Object.entries(s.q3b || {}).sort((a, b) => b[1] - a[1])[0];
-    if (weak && weak[1] >= 1) return `${cond ? `Previsión: ${WX_DESC[cond] || cond.toLowerCase()}. ` : ""}Su golpe con menos confianza: ${weak[0].toLowerCase()}.`;
-    return cond ? `Previsión: ${WX_DESC[cond] || cond.toLowerCase()}.` : ""; };
+    if (weak && weak[1] >= 1) return `Su golpe con menos confianza: ${weak[0].toLowerCase()}.`;
+    return ""; };
   // 1) hoy y mañana
   for (const [day, word] of [[today, "Hoy"], [tomorrow, "Mañana"]]) {
-    all.filter(m => open(m) && m.date === day).forEach(m => [m.a, m.b].forEach(pid => { const riv = rival(m, pid), t = tip(m, riv);
-      add(pid, { title: `🎾 ${word} juegas`, body: `Contra ${nm(riv)}${detail(m)}. ${t ? t + " Toca para ver su informe." : "¡Suerte!"}`, tag: `daily-${today}`, url: t ? `./#scout-${riv}` : undefined }); }));
+    all.filter(m => open(m) && m.date === day).forEach(m => [m.a, m.b].forEach(pid => { const riv = rival(m, pid), t = tip(m, riv), w = wxLine(m.date, m.time);
+      // aviso corto: rival y hora, el tiempo en una línea y, si hay, una pista del rival. El detalle completo está en la ficha del partido
+      add(pid, { title: `🎾 ${word} juegas`, body: `Contra ${nm(riv)}${detail(m)}.${w ? " " + w + "." : ""} ${t ? t + " Toca para ver su informe." : "¡Suerte!"}`, tag: `daily-${today}`, url: t ? `./#scout-${riv}` : undefined }); }));
   }
   // 1·) Partidos que la app acaba de fijar: aviso a los dos
   // Un solo aviso por persona aunque la IA le haya fijado o movido varios partidos
@@ -237,7 +238,7 @@ module.exports = async (req, res) => {
       }
     }
     fixed.forEach(fx => { saved[fx.id] = { ...(saved[fx.id] || {}), date: fx.date, time: fx.time, auto: true }; });
-    const plan = buildPlan(saved, today, { fixed, avail: toObj(aDocs), plans: toObj(plDocs), scout: toObj(sDocs), wxAt: (d, t) => WX.condAt(fc, d, t), evo, pending });
+    const plan = buildPlan(saved, today, { fixed, avail: toObj(aDocs), plans: toObj(plDocs), scout: toObj(sDocs), wxAt: (d, t) => WX.condAt(fc, d, t), wxLine: (d, t) => WX.line(WX.slotAt(fc, d, t)), evo, pending });
     if (req.query && req.query.dry) return res.status(200).json({ today, fixed, plan });
     webpush.setVapidDetails(process.env.VAPID_SUBJECT || "mailto:liga@example.com", process.env.VAPID_PUBLIC_KEY, process.env.VAPID_PRIVATE_KEY);
     let sent = 0, failed = 0;

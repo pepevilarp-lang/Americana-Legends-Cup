@@ -638,7 +638,7 @@ function poster(m,{wide=false,still=false}={}){
   const track=unit.repeat(4);
   let meta;
   if(live||r) meta=`<div class="p-score num">${r&&r.wo?"WO":esc(scoreText(m))||"0-0"}</div>`;
-  else meta=`<div class="p-meta">${m.date?esc(fmtDay(m.date)):"Fecha por fijar"}${m.time?" · "+esc(m.time):""}${m.court?" · "+esc(m.court):""}</div>`;
+  else meta=`<div class="p-meta">${m.date?esc(fmtDay(m.date)):"Fecha por fijar"}${m.time?" · "+esc(m.time):""}${m.court?" · "+esc(m.court):""}${window.TLCWx?TLCWx.chip(m):""}</div>`;
   const len=Math.max((A?A.first:"?").length,(B?B.first:"?").length);
   const fs=Math.min(27,155/len), fsw=Math.min(15,92/len);
   const pa=(A&&B)?probA(m.a,m.b):.5;
@@ -1179,6 +1179,7 @@ function openMatch(id){
   let h=poster(m,{still:true})+`<div class="sheet-body"><button class="btn ball vx-open" data-versus="${id}">▶ Ver presentación del cara a cara</button>`;
   if(m.status==="live"||r) h+=scoreboard(m);
   if(r&&window.Cronica) h+=Cronica.html(id);
+  if(!r&&window.TLCWx) h+=TLCWx.card(m);
   h+=`<h3 style="margin-top:14px">Cara a cara</h3>${cmpTable(m.a,m.b)}`;
   if(prev.length) h+=`<p class="mini">Ya se enfrentaron: ${prev.map(x=>`${nm(x.a)} ${scoreText(x)} ${nm(x.b)}`).join("; ")}</p>`;
   if(!r&&m.status!=="live") h+=`<h3 style="margin-top:16px">Tu pronóstico</h3>${S.me?predCard(m):`<p class="mini">Elige quién eres en la pestaña Pronósticos para votar.</p>`}`;
