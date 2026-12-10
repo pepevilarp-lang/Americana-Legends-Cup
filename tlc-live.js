@@ -377,11 +377,13 @@
     }).join("")}</div></section>`;
   }
 
+  // equipo del directo: el organizador y quien esté en LIGA_CONFIG.LIVE_TEAM (retransmitir, Marcador IA, jugadores y mapa de calor)
+  const canCast = () => !!(SC() && SC().isAdmin()) || (typeof S !== "undefined" && !!S.me && ((window.LIGA_CONFIG || {}).LIVE_TEAM || []).includes(S.me));
   /* ---------- Ficha del partido: ver en directo / retransmitir ---------- */
   if (SC()) SC().sheet((m, id) => {
     if (liveOn(m)) return `<button class="btn ball mc-cta" data-tlc-watch="${id}"><span class="livedot"></span> Ver en directo · TLC LIVE${m.live.viewers ? ` · 👁 ${m.live.viewers}` : ""}</button>`;
-    // de momento SOLO el organizador retransmite (decisión de Pepe); los demás lo ven en directo
-    if (!result(m) && S && S.me && SC().isAdmin() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return `<button class="btn ghost mc-cta" data-tlc-cast="${id}">📡 Retransmitir el partido en directo</button>`;
+    // retransmite el equipo del directo (decisión de Pepe); los demás lo ven en directo
+    if (!result(m) && S && S.me && canCast() && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) return `<button class="btn ghost mc-cta" data-tlc-cast="${id}">📡 Retransmitir el partido en directo</button>`;
     return "";
   });
 
@@ -393,5 +395,5 @@
   }
   window.addEventListener("hashchange", fromHash); fromHash();
 
-  window.TLCLive = { host, relay: async () => { await ice(); return TURN; }, playClip, nowHTML, openCenter, closeCenter, liveOn, goodPoint, MAX_VIEWERS, refresh: () => { if (MC) { MC.v = (MC.v || 0) + 1; paint(); } } };
+  window.TLCLive = { host, canCast, relay: async () => { await ice(); return TURN; }, playClip, nowHTML, openCenter, closeCenter, liveOn, goodPoint, MAX_VIEWERS, refresh: () => { if (MC) { MC.v = (MC.v || 0) + 1; paint(); } } };
 })();
