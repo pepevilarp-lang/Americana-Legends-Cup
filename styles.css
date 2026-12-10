@@ -1894,3 +1894,6 @@ body.rm-on{overflow:hidden}
 .lv.pending .lv-call-s b::after{content:" · guardando…";font:700 12px "Inter Tight",system-ui,sans-serif;color:#9AA6C3}
 .lv-how small{color:#9AA6C3;font-weight:600}
 #tlc-remote .rm-acts button[aria-pressed="true"]{border-color:var(--ball);color:var(--ball)}
+
+/* Calibración con toques: mini pista con el punto a tocar */
+.ail-calib-t{position:relative;padding-right:74px}.ail-calib-t .ail-mini{position:absolute;right:0;top:50%;transform:translateY(-50%);width:58px;height:auto;border-radius:5px;box-shadow:0 2px 8px rgba(0,0,0,.35)}

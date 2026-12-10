@@ -196,3 +196,7 @@ node tests/ai-vision-video.js video.mp4 '[[x,y]|null ×6]'   # visión con víde
 - **Deshacer dice qué deshace** («↩ Deshacer: punto Pepe»).
 - **Cola de toques**: cada toque se ve al momento («guardando…») y se guarda en orden; tocar rápido o con poca cobertura no pierde puntos (24 toques a 60 ms → 24 puntos). Si otro móvil cambia el marcador en medio, se para y avisa de cuántos toques no se apuntaron.
 - **Cantar el marcador** (opcional, botón en el mando): la voz del propio móvil dice el marcador y los avisos. Gratis.
+
+### Calibración en el club (10-12-2026)
+- En la pista del Real Club de Polo la calibración automática fallaba: con la tierra muy roja (S≈0,8) y las líneas finas y con polvo, las líneas salen **rosadas** (S≈0,6) y el detector solo aceptaba líneas con S < 0,42. Ahora la línea es «más clara y menos saturada que el suelo de al lado» (relativo), también en el ajuste fino. Soporte mínimo 0,45 (el club da 0,55; los vídeos de prueba ahora 0,92–0,96). Prueba nueva con líneas rosadas de 1 px sobre tierra muy roja (falla con el código anterior).
+- Con toques: los textos dicen izquierda/derecha **en la pantalla** (en el club se marcaron al revés las esquinas del fondo de arriba) y una mini pista enseña el punto a tocar. Se probó un «imán» al cruce de líneas, pero las sombras de la valla crean cruces falsos y lo empeoraba: descartado.

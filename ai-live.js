@@ -109,7 +109,7 @@
         drawCalib(); return;
       }
       const c = V.CALIB[A.taps.length], got = A.taps.filter(Boolean).length, cal = A.calib;
-      const msg = c ? `<small>${A.auto === "fail" && !A.taps.length ? "No la he encontrado sola · " : ""}Calibración · punto ${A.taps.length + 1} de ${V.CALIB.length} · ${got} marcados (mínimo 4)</small><b>Toca: ${esc(c.txt)}</b>`
+      const msg = c ? `<small>${A.auto === "fail" && !A.taps.length ? "No la he encontrado sola · " : ""}Calibración · punto ${A.taps.length + 1} de ${V.CALIB.length} · ${got} marcados (mínimo 4)</small><b>Toca: ${esc(c.txt)}</b>${miniCourt(c.m)}`
         : cal && cal.auto ? `<small>Calibración automática · ${Math.round(cal.cover * 100)} % de las líneas encaja</small><b>¿Encajan las líneas verdes con la pista?</b>`
         : cal ? `<small>Calibración${cal.refined ? ` · ajustada a las líneas (${Math.round(cal.support * 100)} % de línea visible)` : ""}</small><b>¿Encajan las líneas verdes con la pista?</b>`
         : `<small>Calibración</small><b>No encaja: hacen falta 4 puntos bien marcados y no todos en la misma línea. Repite.</b>`;
@@ -267,6 +267,16 @@
   /* ---------- Calibración ---------- */
   /* Calibración sin toques: se busca la pista en un fotograma (en segundo plano) y se comprueba en otro un
      segundo después (la cámara tiene que estar quieta). Si no sale, se pasa a los toques de siempre. */
+  /* Mini pista vista desde arriba (tu fondo abajo) con el punto que hay que tocar */
+  function miniCourt([X, Y]) {
+    const { W_D: D, W_S: Si, AL: A2, SB: B, LEN: L } = V, k = 3.2, P = (x, y) => `${(x + 1) * k},${(L + 1 - y) * k}`;
+    const ln = (x1, y1, x2, y2) => `<line x1="${P(x1, y1).split(",")[0]}" y1="${P(x1, y1).split(",")[1]}" x2="${P(x2, y2).split(",")[0]}" y2="${P(x2, y2).split(",")[1]}"/>`;
+    const [cx, cy] = P(X, Y).split(",");
+    return `<svg class="ail-mini" viewBox="0 0 ${(D + 2) * k} ${(L + 2) * k}" aria-hidden="true"><rect x="${k}" y="${k}" width="${D * k}" height="${L * k}" fill="#b85a30"/>
+      <g stroke="#fff" stroke-width="1.1">${ln(0, 0, D, 0)}${ln(0, L, D, L)}${ln(0, 0, 0, L)}${ln(D, 0, D, L)}${ln(A2, 0, A2, L)}${ln(A2 + Si, 0, A2 + Si, L)}${ln(A2, B, A2 + Si, B)}${ln(A2, L - B, A2 + Si, L - B)}${ln(D / 2, B, D / 2, L - B)}</g>
+      <line x1="${k * 0.3}" y1="${P(0, L / 2).split(",")[1]}" x2="${(D + 1.7) * k}" y2="${P(0, L / 2).split(",")[1]}" stroke="#0b1a3f" stroke-width="1.6"/>
+      <circle cx="${cx}" cy="${cy}" r="5.5" fill="#E3FF3B" stroke="#0b1a3f" stroke-width="1.5"><animate attributeName="r" values="4.5;7;4.5" dur="1.2s" repeatCount="indefinite"/></circle></svg>`;
+  }
   function autoFind() {
     A.auto = "busy"; drawStep();
     const id = (A.autoId = (A.autoId || 0) + 1), done = c => {
